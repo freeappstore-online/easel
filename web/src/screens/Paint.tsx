@@ -90,7 +90,7 @@ export function Paint() {
         {wide && (
           <aside aria-label="Brushes" className="flex w-60 shrink-0 flex-col gap-2 overflow-y-auto border-r border-line bg-panel p-2.5">
             <BrushPanel />
-            <div className="mt-auto grid gap-1 border-t border-line pt-2">{sliders}
+            <div className="mt-auto grid grid-cols-1 gap-1 border-t border-line pt-2">{sliders}
               <div className="flex justify-between">{small}<IconButton icon="mirror" label="Mirror" on={tools.mirror} onClick={() => setTools({ mirror: !tools.mirror })} /><IconButton icon="more" label={TITLES.page} on={panel === 'page'} onClick={() => open('page')} /></div>
             </div>
           </aside>
@@ -117,7 +117,7 @@ export function Paint() {
         )}
         {!wide && (
           <div role="toolbar" aria-label="Painting tools" className={`shrink-0 bg-panel ${onSide ? 'flex w-28 flex-col justify-center gap-1 border-l border-line px-2.5' : 'border-t border-line px-2 pb-1'}`}>
-            <div className={onSide ? 'order-2 grid' : 'mx-auto flex max-w-2xl gap-3'}>{sliders}</div>
+            <div className={onSide ? 'order-2 grid grid-cols-1' : 'mx-auto flex max-w-2xl gap-3'}>{sliders}</div>
             <div className={onSide ? 'grid grid-cols-2 gap-1' : 'mx-auto flex max-w-2xl items-center justify-between gap-1'}>
               <button type="button" aria-label={`Style and brush: ${MEDIA.find((m) => m.id === brushOf(tools.brush).medium)!.name}, ${brushOf(tools.brush).name}`} aria-expanded={panel === 'brush'} onClick={() => open('brush')} className={`flex h-11 min-w-0 cursor-pointer items-center gap-2 rounded-xl border-2 p-0.5 outline-none focus-visible:ring-2 focus-visible:ring-accent ${onSide ? 'col-span-2' : 'max-w-56 flex-1'} ${panel === 'brush' ? 'border-accent' : tools.erasing ? 'border-line' : 'border-line-strong'}`}>
                 {sample ? <img src={sample} alt="" className={`h-full min-w-0 rounded-lg object-cover ${onSide ? 'w-full' : 'w-full sm:w-24'}`} /> : <Icon name="brush" />}

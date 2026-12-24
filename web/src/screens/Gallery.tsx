@@ -76,11 +76,11 @@ export function Gallery({ paint }: { paint: () => void }) {
   );
 }
 function New({ make, busy }: { make: (s: Shape, large: boolean, m: (typeof MEDIA)[number]['id']) => void; busy: boolean }) {
-  const { tools } = useStore(), [shape, setShape] = useState<Shape>('screen'), [large, setLarge] = useState(false), [medium, setMedium] = useState(brushOf(tools.brush).medium), s = pageSize(shape, large);
+  const { tools } = useStore(), [shape, setShape] = useState<Shape>('screen'), [large, setLarge] = useState(false), [medium, setMedium] = useState(brushOf(tools.brush).medium), s = pageSize(shape, large), screen = pageSize('screen');
   const tile = (on: boolean) => `min-h-11 cursor-pointer rounded-xl border-2 p-1 text-sm font-semibold outline-none focus-visible:ring-2 focus-visible:ring-accent ${on ? 'border-accent bg-accent-soft' : 'border-line hover:bg-paper-deep'}`;
   return (
     <div className="grid gap-2.5">
-      <div role="group" aria-label="Shape" className="grid grid-cols-4 gap-1.5">{SHAPES.map((p) => <button key={p.id} type="button" aria-pressed={p.id === shape} onClick={() => setShape(p.id)} className={`${tile(p.id === shape)} grid content-between justify-items-center gap-1 text-xs`}><span className="grid h-9 place-items-center"><span className={`rounded-sm border border-line-strong bg-paper ${p.box}`} /></span>{p.name}</button>)}</div>
+      <div role="group" aria-label="Shape" className="grid grid-cols-4 gap-1.5">{SHAPES.map((p) => <button key={p.id} type="button" aria-pressed={p.id === shape} onClick={() => setShape(p.id)} className={`${tile(p.id === shape)} grid content-between justify-items-center gap-1 text-xs`}><span className="grid h-9 place-items-center"><span className={`rounded-sm border border-line-strong bg-paper ${p.id === 'screen' && screen.w > screen.h ? 'h-6 w-9' : p.box}`} /></span>{p.name}</button>)}</div>
       <div role="group" aria-label="Style" className="grid grid-cols-2 gap-1.5">{MEDIA.map((m) => <button key={m.id} type="button" aria-pressed={m.id === medium} onClick={() => setMedium(m.id)} className={tile(m.id === medium)}>{m.name}</button>)}</div>
       <label className="flex min-h-11 cursor-pointer items-center gap-2.5 text-sm font-semibold"><input type="checkbox" className="size-5 accent-accent" checked={large} onChange={(e) => setLarge(e.target.checked)} />Large, for printing<span className="ml-auto text-xs font-normal tabular-nums text-muted">{s.w} × {s.h}</span></label>
       <Button main disabled={busy} onClick={() => make(shape, large, medium)}>Start painting</Button>

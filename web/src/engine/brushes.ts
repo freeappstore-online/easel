@@ -153,7 +153,11 @@ function tone(c: RGB, rnd: Rand): RGB {
   const k = rnd.next(), [h, s, l] = rgbToHsl(c);
   if (k < 0.16) return hslToRgb(h + rnd.bell() * 8, s, clamp(l + 0.13 + rnd.next() * 0.09, 0, 0.94));
   if (k < 0.30) return hslToRgb(h + rnd.bell() * 10, clamp(s + 0.06), clamp(l * 0.66));
-  if (k < 0.38 && s > 0.12) return hslToRgb(h + (rnd.next() < 0.5 ? -20 : 20), clamp(s + 0.05), l);
+  if (k < 0.38 && s > 0.12) {
+    // Yellow turned towards green goes neon, so yellows lean to orange or to a quiet olive.
+    const yellow = h > 36 && h < 80, up = rnd.next() >= 0.5;
+    return yellow && up ? hslToRgb(h + 9, clamp(s * 0.6), clamp(l * 0.82)) : hslToRgb(h + (up ? 20 : -20), clamp(s + 0.05), l);
+  }
   return vary(c, rnd, 9, 0.055);
 }
 function dash(doc: Doc, x: number, y: number, a: number, w: number, len: number, c: RGB, st: RibbonStyle, rnd: Rand, bend = 0) {

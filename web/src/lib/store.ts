@@ -72,7 +72,8 @@ const fresh = () => (typeof crypto.randomUUID === 'function' ? crypto.randomUUID
 /** A page that suits this screen, or one of the set shapes. */
 export type Shape = 'screen' | 'landscape' | 'portrait' | 'square';
 export function pageSize(shape: Shape, large = false): { w: number; h: number } {
-  const portrait = innerHeight > innerWidth, a = shape === 'square' ? 1 : shape === 'landscape' ? 4 / 3 : shape === 'portrait' ? 3 / 4 : portrait ? Math.max(0.62, innerWidth / Math.max(1, innerHeight - 190)) : Math.min(1.7, innerWidth / Math.max(1, innerHeight - 80));
+  // Two panels stand beside the page on a big screen; see useLayout.
+  const sides = innerWidth >= 1024 && innerHeight >= 600 ? 528 : 0, portrait = innerHeight > innerWidth - sides, a = shape === 'square' ? 1 : shape === 'landscape' ? 4 / 3 : shape === 'portrait' ? 3 / 4 : portrait ? Math.max(0.62, (innerWidth - sides) / Math.max(1, innerHeight - (sides ? 80 : 190))) : Math.min(1.7, (innerWidth - sides) / Math.max(1, innerHeight - 80));
   const small = Math.min(innerWidth, innerHeight) < 600, area = large ? 3.2e6 : small ? 1.25e6 : 1.7e6;
   const w = Math.round(Math.sqrt(area * a) / 4) * 4;
   return { w, h: Math.round(w / a / 4) * 4 };
