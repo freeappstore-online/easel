@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { BRUSHES, type BrushDef, MEDIA, type MediumId, brushOf } from '../engine/brushes';
 import { useSample } from '../lib/samples';
 import { pickBrush, useStore } from '../lib/store';
@@ -14,9 +13,8 @@ function Row({ b, on, pick }: { b: BrushDef; on: boolean; pick: () => void }) {
 }
 /** Eight kinds of paint, then the brushes for the chosen one. */
 export function BrushPanel({ side, done }: { side?: boolean; done?: () => void }) {
-  const { tools } = useStore(), now = brushOf(tools.brush);
-  const [medium, setMedium] = useState<MediumId>(now.medium);
-  const choose = (m: MediumId) => { setMedium(m); pickBrush(tools.last[m] ?? BRUSHES.find((b) => b.medium === m)!.id); };
+  const { tools } = useStore(), { medium } = brushOf(tools.brush);
+  const choose = (m: MediumId) => { pickBrush(tools.last[m] ?? BRUSHES.find((b) => b.medium === m)!.id); };
   return (
     <div className={side ? 'grid grid-cols-2 gap-3' : 'grid grid-cols-1 gap-2'}>
       <div role="group" aria-label="Style" className="grid grid-cols-2 content-start gap-1.5">

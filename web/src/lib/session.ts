@@ -1,5 +1,6 @@
 /** The page's side of the painting: one canvas, one worker, and what the worker last said. */
 import type { Ask, FromWorker, Tell, ToWorker } from '../engine/engine.worker';
+import { paperOf } from '../engine/paper';
 import type { StudioState } from '../engine/studio';
 
 type Answers = {
@@ -30,7 +31,11 @@ class Session {
       this.ctx?.putImageData(new ImageData(m.data, m.w, m.h), m.x, m.y);
       this.tell({ t: 'shown' });
     } else if (m.t === 'state') {
-      if (this.canvas.width !== m.state.w || this.canvas.height !== m.state.h) { this.canvas.width = m.state.w; this.canvas.height = m.state.h; }
+      if (this.canvas.width !== m.state.w || this.canvas.height !== m.state.h) {
+        this.canvas.width = m.state.w; this.canvas.height = m.state.h;
+        // A resized canvas is black. Show bare paper until the first frame lands.
+        if (this.ctx) { this.ctx.fillStyle = `rgb(${paperOf(m.state.paper).color.join(' ')})`; this.ctx.fillRect(0, 0, m.state.w, m.state.h); }
+      }
       this.state = m.state;
       this.call();
     } else {
