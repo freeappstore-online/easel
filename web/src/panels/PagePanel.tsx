@@ -16,8 +16,8 @@ export function PagePanel({ state, side, fit, done }: { state: StudioState; side
   });
   const chosen = (e: ChangeEvent<HTMLInputElement>) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void run(() => loadPhoto(f)); };
   return (
-    <div className={side ? 'grid grid-cols-2 gap-3' : 'grid gap-2.5'}>
-      <div className="grid content-start gap-2">
+    <div className={side ? 'grid grid-cols-2 gap-3' : 'grid grid-cols-1 gap-2.5'}>
+      <div className="grid grid-cols-1 content-start gap-2">
         <p className="text-xs font-semibold text-muted">Surface: {PAPERS.find((p) => p.id === state.paper)!.name}</p>
         <div role="group" aria-label="Surface" className="grid grid-cols-6 gap-1.5">
           {PAPERS.map((p) => (
@@ -32,16 +32,16 @@ export function PagePanel({ state, side, fit, done }: { state: StudioState; side
           <Button icon="fit" onClick={() => { fit(); done(); }}>Fit page</Button>
         </div>
       </div>
-      <div className="grid content-start gap-2">
+      <div className="grid grid-cols-1 content-start gap-2">
         <div className="grid grid-cols-2 gap-1.5">
-          <Button icon="photo" disabled={busy} onClick={() => (photo ? setPhoto(null) : pick.current?.click())}>{photo ? 'Remove photo' : 'Trace a photo'}</Button>
+          <Button icon="photo" disabled={busy} onClick={() => (photo ? setPhoto(null) : pick.current?.click())}>{photo ? 'Remove photo' : 'Trace photo'}</Button>
           <Button icon="dry" disabled={!state.wet} onClick={() => void session().ask<'settle'>({ t: 'settle' })}>Dry paint</Button>
         </div>
         {photo && <>
           <Slider label="Photo" value={photo.opacity} show={pct(photo.opacity)} onChange={(opacity) => tunePhoto({ opacity })} />
           <Button icon={photo.use ? 'check' : undefined} on={photo.use} onClick={() => tunePhoto({ use: !photo.use })}>Paint with its colours</Button>
         </>}
-        <div className={canShare() ? 'grid grid-cols-2 gap-1.5' : 'grid'}>
+        <div className={canShare() ? 'grid grid-cols-2 gap-1.5' : 'grid grid-cols-1'}>
           <Button icon="save" main disabled={busy} onClick={() => void out('save')}>Save picture</Button>
           {canShare() && <Button icon="share" disabled={busy} onClick={() => void out('share')}>Share</Button>}
         </div>

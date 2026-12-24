@@ -6,10 +6,12 @@ import { IconButton, Slider, pct } from '../ui';
 const act = (a: LayerAct) => session().tell({ t: 'act', act: a });
 export function LayerPanel({ state, side }: { state: StudioState; side?: boolean }) {
   const { layers, active } = state, now = layers[active]!, full = layers.length >= MAX_LAYERS;
+  // Merging keeps only what can be seen, so a hidden layer would be lost.
+  const hidden = active > 0 && !(now.visible && layers[active - 1]!.visible);
   const top = layers.map((l, i) => ({ l, i })).reverse();
   return (
-    <div className="grid gap-2">
-      <ul aria-label="Layers, top one first" className={side ? 'grid grid-cols-2 gap-1' : 'grid'}>
+    <div className="grid grid-cols-1 gap-2">
+      <ul aria-label="Layers, top one first" className={side ? 'grid grid-cols-2 gap-1' : 'grid grid-cols-1'}>
         {top.map(({ l, i }) => (
           <li key={l.id} className={`flex min-w-0 items-center rounded-xl ${i === active ? 'bg-accent-soft' : ''}`}>
             <IconButton icon={l.visible ? 'eye' : 'hidden'} label={`${l.visible ? 'Hide' : 'Show'} ${l.name}`} onClick={() => act({ do: 'set', index: i, props: { visible: !l.visible } })} />
@@ -17,13 +19,13 @@ export function LayerPanel({ state, side }: { state: StudioState; side?: boolean
           </li>
         ))}
       </ul>
-      <div className="flex justify-between">
-        <IconButton icon="plus" label={full ? `${MAX_LAYERS} layers is the most` : 'Add a layer'} disabled={full} onClick={() => act({ do: 'add' })} />
-        <IconButton icon="copy" label="Copy this layer" disabled={full} onClick={() => act({ do: 'copy' })} />
-        <IconButton icon="up" label="Move layer up" disabled={active === layers.length - 1} onClick={() => act({ do: 'move', to: active + 1 })} />
-        <IconButton icon="down" label="Move layer down" disabled={active === 0} onClick={() => act({ do: 'move', to: active - 1 })} />
-        <IconButton icon="merge" label="Merge with the layer below" disabled={active === 0} onClick={() => act({ do: 'merge' })} />
-        <IconButton icon="trash" label={layers.length > 1 ? 'Delete this layer' : 'Clear this layer'} onClick={() => act({ do: layers.length > 1 ? 'delete' : 'clear' })} />
+      <div className="grid grid-cols-6">
+        <IconButton fit icon="plus" label={full ? `${MAX_LAYERS} layers is the most` : 'Add a layer'} disabled={full} onClick={() => act({ do: 'add' })} />
+        <IconButton fit icon="copy" label="Copy this layer" disabled={full} onClick={() => act({ do: 'copy' })} />
+        <IconButton fit icon="up" label="Move layer up" disabled={active === layers.length - 1} onClick={() => act({ do: 'move', to: active + 1 })} />
+        <IconButton fit icon="down" label="Move layer down" disabled={active === 0} onClick={() => act({ do: 'move', to: active - 1 })} />
+        <IconButton fit icon="merge" label={hidden ? 'Show both layers to merge them' : 'Merge with the layer below'} disabled={active === 0 || hidden} onClick={() => act({ do: 'merge' })} />
+        <IconButton fit icon="trash" label={layers.length > 1 ? 'Delete this layer' : 'Clear this layer'} onClick={() => act({ do: layers.length > 1 ? 'delete' : 'clear' })} />
       </div>
       <div className="flex items-center gap-2">
         <Slider label="Opacity" value={now.opacity} show={pct(now.opacity)} onChange={(v) => act({ do: 'set', index: active, props: { opacity: v } })} />

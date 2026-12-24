@@ -32,8 +32,8 @@ export function ColorPanel({ side }: { side?: boolean }) {
     if (d) { e.preventDefault(); set({ s: clamp(hsv.s + d[0]!), v: clamp(hsv.v + d[1]!) }); }
   };
   return (
-    <div className={side ? 'grid grid-cols-2 gap-3' : 'grid gap-2.5'}>
-      <div className="grid content-start gap-2">
+    <div className={side ? 'grid grid-cols-2 gap-3' : 'grid grid-cols-1 gap-2.5'}>
+      <div className="grid grid-cols-1 content-start gap-2">
         <div role="slider" tabIndex={0} aria-label="Shade" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(hsv.v * 100)} aria-valuetext={`${nameOf(tools.color)}, strength ${Math.round(hsv.s * 100)}%, brightness ${Math.round(hsv.v * 100)}%`} onPointerDown={drag} onPointerMove={drag} onKeyDown={keys}
           className="relative h-32 w-full cursor-crosshair touch-none rounded-xl border border-line outline-none focus-visible:ring-2 focus-visible:ring-accent"
           // A live colour field: its hue follows the slider.
@@ -47,7 +47,7 @@ export function ColorPanel({ side }: { side?: boolean }) {
           <input type="text" value={text} maxLength={7} spellCheck={false} autoCapitalize="off" autoComplete="off" onChange={(e) => { const v = e.target.value.trim(), h = v.startsWith('#') ? v : `#${v}`; setText(v); if (isHex(h)) pickColor(h.toLowerCase()); }} onBlur={() => setText(tools.color)} className="h-9 w-full min-w-0 rounded-lg border border-line bg-paper px-2 font-mono text-ink outline-none focus-visible:ring-2 focus-visible:ring-accent" />
         </label>
       </div>
-      <div className="grid content-start gap-2">
+      <div className="grid grid-cols-1 content-start gap-2">
         <div role="group" aria-label="Palette for this style" className="grid grid-cols-6 gap-1.5">{palette.map((c) => <Swatch key={c} hex={c} on={c === tools.color} />)}</div>
         {tools.recent.length > 0 && <><p className="text-xs font-semibold text-muted">Recent</p><div role="group" aria-label="Recent colours" className="grid grid-cols-6 gap-1.5">{tools.recent.map((c) => <Swatch key={c} hex={c} on={c === tools.color} />)}</div></>}
       </div>

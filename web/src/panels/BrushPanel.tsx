@@ -18,13 +18,13 @@ export function BrushPanel({ side, done }: { side?: boolean; done?: () => void }
   const [medium, setMedium] = useState<MediumId>(now.medium);
   const choose = (m: MediumId) => { setMedium(m); pickBrush(tools.last[m] ?? BRUSHES.find((b) => b.medium === m)!.id); };
   return (
-    <div className={side ? 'grid grid-cols-2 gap-3' : 'grid gap-2'}>
+    <div className={side ? 'grid grid-cols-2 gap-3' : 'grid grid-cols-1 gap-2'}>
       <div role="group" aria-label="Style" className="grid grid-cols-2 content-start gap-1.5">
         {MEDIA.map((m) => (
           <button key={m.id} type="button" aria-pressed={m.id === medium} title={m.blurb} onClick={() => choose(m.id)} className={`min-h-9 cursor-pointer rounded-lg px-1.5 text-sm font-semibold outline-none focus-visible:ring-2 focus-visible:ring-accent pointer-coarse:min-h-10 ${m.id === medium ? 'bg-accent text-paper' : 'bg-paper-deep text-ink hover:bg-accent-soft'}`}>{m.name}</button>
         ))}
       </div>
-      <div role="group" aria-label={`${MEDIA.find((m) => m.id === medium)!.name} brushes`} className="grid content-start">
+      <div role="group" aria-label={`${MEDIA.find((m) => m.id === medium)!.name} brushes`} className="grid grid-cols-1 content-start">
         {BRUSHES.filter((b) => b.medium === medium).map((b) => <Row key={b.id} b={b} on={!tools.erasing && b.id === tools.brush} pick={() => { pickBrush(b.id); done?.(); }} />)}
       </div>
     </div>

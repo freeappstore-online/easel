@@ -24,10 +24,10 @@ export function Icon({ name, size = 22 }: { name: IconName; size?: number }) {
 
 type Press = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'className'>;
 const ring = 'cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-1 focus-visible:ring-offset-paper disabled:cursor-default disabled:opacity-35';
-/** A 44px button with only a picture on it, so it always needs a label. */
-export function IconButton({ icon, label, on, children, ...rest }: Press & { icon?: IconName; label: string; on?: boolean; children?: ReactNode }) {
+/** A 44px button with only a picture on it, so it always needs a label. `fit` lets a row of them share a narrow panel. */
+export function IconButton({ icon, label, on, fit, children, ...rest }: Press & { icon?: IconName; label: string; on?: boolean; fit?: boolean; children?: ReactNode }) {
   return (
-    <button type="button" aria-label={label} title={label} aria-pressed={on} className={`grid size-11 shrink-0 place-items-center rounded-xl transition-colors ${ring} ${on ? 'bg-accent text-paper' : 'text-ink enabled:hover:bg-paper-deep'}`} {...rest}>
+    <button type="button" aria-label={label} title={label} aria-pressed={on} className={`grid h-11 ${fit ? 'w-full min-w-0' : 'w-11 shrink-0'} place-items-center rounded-xl transition-colors ${ring} ${on ? 'bg-accent text-paper' : 'text-ink enabled:hover:bg-paper-deep'}`} {...rest}>
       {icon ? <Icon name={icon} /> : children}
     </button>
   );
