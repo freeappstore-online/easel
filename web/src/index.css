@@ -13,6 +13,7 @@
   --color-panel: var(--panel);
   --color-panel-glass: var(--panel-glass, var(--panel));
   --color-popover: var(--popover, var(--paper));
+  --color-stage: var(--stage);
   --color-accent: var(--accent);
   --color-accent-soft: var(--accent-soft, var(--accent));
   --color-accent-deep: var(--accent-deep, var(--accent));
@@ -54,23 +55,24 @@
 
 @layer base {
 :root {
-  --paper: #ffffff;
-  --ink: #1a1a1a;
-  --muted: #6b7280;
-  --line: #e5e7eb;
-  --line-strong: #d1d5db;
-  --panel: #f9fafb;
-  --success: #16a34a;
-  --warning: #d97706;
-  --danger: #dc2626;
-  --accent: #2563eb;
-  --paper-deep: #f3f4f6;
+  --paper: #fdfbf7;
+  --ink: #26221e;
+  --muted: #6a635a;
+  --line: #e2dbcf;
+  --line-strong: #c9bfae;
+  --panel: #f6f1e8;
+  --stage: #cfc8bc;
+  --success: #15803d;
+  --warning: #b45309;
+  --danger: #b91c1c;
+  --accent: #274690;
+  --paper-deep: #ece5d8;
   --ink-strong: var(--ink);
-  --panel-glass: rgba(255, 255, 255, 0.72);
+  --panel-glass: rgba(253, 251, 247, 0.72);
   --popover: var(--paper);
-  --scrim: rgba(0, 0, 0, 0.5);
-  --accent-soft: #dbeafe;
-  --accent-deep: #1e40af;
+  --scrim: rgba(20, 17, 14, 0.5);
+  --accent-soft: #dde5f6;
+  --accent-deep: #1b3269;
   --accent-hover: var(--accent-deep);
   --sky: #0284c7;
   --sky-soft: #e0f2fe;
@@ -84,8 +86,8 @@
   --radius: 0.75rem;
   --radius-sm: 0.5rem;
   --radius-lg: 1rem;
-  --shadow: 0 12px 28px rgba(26, 41, 81, 0.08);
-  --shadow-lg: var(--shadow);
+  --shadow: 0 1px 3px rgba(38, 34, 30, 0.14);
+  --shadow-lg: 0 10px 30px rgba(38, 34, 30, 0.22);
   --font-display: "Fraunces", Georgia, serif;
   font-family: "Manrope", system-ui, sans-serif;
 }
@@ -94,27 +96,29 @@
    or the user picks dark in the Shell's theme toggle. */
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --paper: #0f0f0f;
-  --ink: #f5f5f5;
-  --muted: #9ca3af;
-  --line: #2d2d2d;
-  --line-strong: #404040;
-  --panel: #1a1a1a;
-  --success: #22c55e;
+  --paper: #1d1b1a;
+  --ink: #f4efe7;
+  --muted: #b0a79b;
+  --line: #38332f;
+  --line-strong: #57504a;
+  --panel: #252220;
+  --stage: #121110;
+  --success: #4ade80;
   --warning: #fbbf24;
-  --danger: #ef4444;
-  --paper-deep: #0a0a0a;
-  --panel-glass: rgba(26, 26, 26, 0.8);
-  --accent: #60a5fa;
-  --accent-soft: #172554;
-  --accent-deep: #bfdbfe;
+  --danger: #f87171;
+  --paper-deep: #322e2b;
+  --panel-glass: rgba(37, 34, 32, 0.8);
+  --accent: #9db7f2;
+  --accent-soft: #2b3757;
+  --accent-deep: #ccdafa;
   --sky: #38bdf8;
   --sky-soft: #082f49;
   --sky-deep: #bae6fd;
   --mint: #34d399;
   --mint-soft: #022c22;
   --mint-deep: #a7f3d0;
-  --shadow: 0 12px 28px rgba(0, 0, 0, 0.4);
+  --shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+  --shadow-lg: 0 10px 30px rgba(0, 0, 0, 0.55);
 }
 
 /* Shell text preferences scale rem-based typography without blocking zoom. */
@@ -144,4 +148,12 @@ html { overflow-wrap: anywhere; }
 body { padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left); }
 img, video, canvas { max-width: 100%; }
 
+}
+
+/* The hue slider's track is the rainbow itself. */
+@layer components {
+  .hue { appearance: none; background: linear-gradient(to right, red, yellow, lime, cyan, blue, magenta, red) center / 100% 14px no-repeat; }
+  .hue::-webkit-slider-thumb { appearance: none; width: 24px; height: 24px; border-radius: 50%; background: var(--paper); border: 3px solid var(--ink); }
+  .hue::-moz-range-track { background: transparent; }
+  .hue::-moz-range-thumb { width: 18px; height: 18px; border-radius: 50%; background: var(--paper); border: 3px solid var(--ink); }
 }

@@ -1,1 +1,12 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="64" fill="#2563eb"/><path d="M160 160h192v48H208v48h120v48H208v48h-48z" fill="white"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" fill="#1f3a80"/>
+  <g fill="none" stroke-linecap="round">
+    <g stroke="#3f74c4" stroke-width="26"><path d="M-10 92C90 30 176 60 250 44S420-10 530 40"/><path d="M-10 196c70-50 96-66 150-70M-10 420c90-50 150-40 230-20s180 30 300-30"/><path d="M380 190c60 20 96 60 140 66"/></g>
+    <g stroke="#7db4e6" stroke-width="16"><path d="M-10 140c70-56 130-60 190-62M330 60c70-10 120 0 190 40M-10 372c80-44 130-40 176-30M400 300c40 20 70 24 120 12M-10 476c120-46 200-20 280-6s160 10 250-28"/></g>
+  </g>
+  <g fill="none" stroke-linecap="round" stroke-width="26">
+    <path stroke="#e08a1e" d="M256 96a160 160 0 1 1-151 107"/><path stroke="#f4c21f" d="M151 158a146 146 0 0 1 76-44"/>
+    <path stroke="#f7d75a" d="M256 142a114 114 0 1 1-106 72"/><path stroke="#f4c21f" d="M256 188a68 68 0 1 1-64 44"/><path stroke="#fff0b0" stroke-width="34" d="M254 256h4"/>
+  </g>
+  <g transform="rotate(42 330 330)"><path fill="#e9c08a" d="M314 330h32l-6 190h-20z"/><path fill="#c9ccd4" d="M308 268h44v66h-44z"/><path fill="#8f95a3" d="M308 288h44v8h-44z"/><path fill="#c23b22" d="M308 270c-10-44 6-66 22-96 16 30 32 52 22 96z"/><path fill="#e8674a" d="M320 262c-6-30 2-46 10-62 2 22 0 42-2 62z"/></g>
+</svg>
