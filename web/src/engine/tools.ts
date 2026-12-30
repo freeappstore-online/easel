@@ -39,19 +39,8 @@ function widen(m: Uint8Array, w: number, h: number, r: number) {
     }
   }
 }
-/** Pours colour into the area around a point, as far as the colour you see stays the same. */
-export function fill(doc: Doc, x: number, y: number, color: RGB, reach: number, gap: number): boolean {
-  const { w, h } = doc, X = Math.floor(x), Y = Math.floor(y);
-  if (X < 0 || Y < 0 || X >= w || Y >= h) return false;
-  const seen = new Uint8ClampedArray(w * h * 4), light = doc.relief, start = Y * w + X;
-  doc.relief = 0;
-  doc.render({ x0: 0, y0: 0, x1: w, y1: h }, seen);
-  doc.relief = light;
-  const [r, g, b] = [seen[start * 4]!, seen[start * 4 + 1]!, seen[start * 4 + 2]!], far = 12 + 330 * reach * reach, wall = new Uint8Array(w * h);
-  for (let i = 0, q = 0; i < wall.length; i++, q += 4) wall[i] = Math.abs(seen[q]! - r) + Math.abs(seen[q + 1]! - g) + Math.abs(seen[q + 2]! - b) > far ? 1 : 0;
-  // Thicker walls close small gaps in a line. What they covered is given back afterwards.
-  let thick = Math.round(gap), shut = wall;
-  if (thick > 0) { shut = wall.slice(); widen(shut, w, h, thick); if (shut[start]) { thick = 0; shut = wall; } }
+/** Everything that can be reached from a point without crossing a wall. */
+function pour(shut: Uint8Array, w: number, h: number, start: number): Uint8Array {
   const area = new Uint8Array(w * h), stack = [start];
   while (stack.length) {
     let i = stack.pop()!;
@@ -67,7 +56,87 @@ export function fill(doc: Doc, x: number, y: number, color: RGB, reach: number, 
       up = u; down = d;
     }
   }
+  return area;
+}
+/** The layer's own paint seen with half-closed eyes: how much there is around each pixel, and its mean colour. */
+function soften(px: ArrayLike<number>, w: number, h: number, r: number): Float32Array {
+  const a = new Float32Array(w * h * 4), b = new Float32Array(w * h * 4), wide = 2 * r + 1;
+  for (let q = 0; q < a.length; q += 4) { const k = px[q + 3]! / 255; a[q] = px[q]! * k; a[q + 1] = px[q + 1]! * k; a[q + 2] = px[q + 2]! * k; a[q + 3] = k; }
+  for (let pass = 0; pass < 2; pass++) {
+    const from = pass ? b : a, to = pass ? a : b, along = pass ? h : w, lines = pass ? w : h, step = (pass ? w : 1) * 4;
+    for (let l = 0; l < lines; l++) for (let c = 0; c < 4; c++) {
+      const o = (pass ? l : l * w) * 4 + c;
+      let sum = 0;
+      for (let i = 0; i < Math.min(r, along); i++) sum += from[o + i * step]!;
+      for (let i = 0; i < along; i++) {
+        if (i + r < along) sum += from[o + (i + r) * step]!;
+        if (i > r) sum -= from[o + (i - r - 1) * step]!;
+        to[o + i * step] = sum / wide;
+      }
+    }
+  }
+  return a;
+}
+/** How far one colour is from another. Light and dark count for less than hue, as marks in one colour vary most in that. */
+const apart = (r: number, g: number, b: number) => { const l = (r + g + b) / 3; return Math.abs(l) * 1.4 + Math.abs(r - l) + Math.abs(g - l) + Math.abs(b - l); };
+/** Whether an area is one clean piece, and not the scraps that pouring finds between threads or bristle marks. */
+function clean(area: Uint8Array, w: number): boolean {
+  let all = 0, deep = 0;
+  for (let i = 0; i < area.length; i++) if (area[i]) { all++; if (area[i - 2] && area[i + 2] && area[i - 2 * w] && area[i + 2 * w]) deep++; }
+  return deep > all * 0.75;
+}
+const EYE = 12;
+/** A tap on threads, tiles, washes or brush marks dyes the whole shape they make, and keeps its light and dark. */
+function dye(doc: Doc, X: number, Y: number, color: RGB, far: number): boolean {
+  const { w, h } = doc, own = doc.layer.px, start = Y * w + X, S = start * 4, shut = new Uint8Array(w * h);
+  let all = 0, amount = 0;
+  for (let y = Math.max(0, Y - 8); y <= Math.min(h - 1, Y + 8); y++) for (let x = Math.max(0, X - 8); x <= Math.min(w - 1, X + 8); x++) { all++; amount += own[(y * w + x) * 4 + 3]! / 255; }
+  if (amount < all * 0.2) return false;
+  let mean: RGB = [own[S]!, own[S + 1]!, own[S + 2]!];
+  for (let i = 0, q = 0; i < shut.length; i++, q += 4) shut[i] = own[q + 3]! <= own[S + 3]! * 0.3 || apart(own[q]! - mean[0], own[q + 1]! - mean[1], own[q + 2]! - mean[2]) > far * 1.4 ? 1 : 0;
+  let core = pour(shut, w, h, start), rim = 4;
+  if (!clean(core, w)) {
+    const soft = soften(own, w, h, EYE), here = soft[S + 3]!;
+    mean = [soft[S]! / here, soft[S + 1]! / here, soft[S + 2]! / here];
+    for (let i = 0, q = 0; i < shut.length; i++, q += 4) { const k = soft[q + 3]!; shut[i] = k < here * 0.5 || apart(soft[q]! / k - mean[0], soft[q + 1]! / k - mean[1], soft[q + 2]! / k - mean[2]) > far * 1.8 ? 1 : 0; }
+    core = pour(shut, w, h, start); rim = EYE;
+  }
+  // The rim goes by hue: a thread in shadow is still the same thread, and a dark line beside it is not.
+  const area = core.slice(), whole = Math.max(1, mean[0] + mean[1] + mean[2]);
+  widen(area, w, h, rim);
+  for (let i = 0, q = 0; i < area.length; i++, q += 4) if (area[i] && !core[i]) {
+    const sum = Math.max(1, own[q]! + own[q + 1]! + own[q + 2]!);
+    if (sum < whole * 0.35 || Math.abs(own[q]! / sum - mean[0] / whole) + Math.abs(own[q + 1]! / sum - mean[1] / whole) + Math.abs(own[q + 2]! / sum - mean[2] / whole) > 0.3) area[i] = 0;
+  }
+  let x0 = w, y0 = h, x1 = -1, y1 = 0;
+  for (let j = 0, i = 0; j < h; j++) for (let k = 0; k < w; k++, i++) if (area[i]) { if (k < x0) x0 = k; if (k > x1) x1 = k; if (j < y0) y0 = j; y1 = j; }
+  if (!doc.touch(x0, y0, x1 + 1, y1 + 1)) return false;
+  const px = doc.layer.px, lum = (r: number, g: number, b: number) => 0.3 * r + 0.59 * g + 0.11 * b, mid = lum(...mean);
+  for (let j = y0; j <= y1; j++) for (let k = x0; k <= x1; k++) {
+    const i = j * w + k, q = i * 4;
+    if (!area[i] || !px[q + 3]) continue;
+    const lift = lum(px[q]!, px[q + 1]!, px[q + 2]!) - mid;
+    for (let c = 0; c < 3; c++) px[q + c] = clamp(color[c]! + lift + 0.3 * (px[q + c]! - mean[c]! - lift), 0, 255);
+  }
+  return true;
+}
+/** Pours colour into the area around a point, as far as the colour you see stays the same. */
+export function fill(doc: Doc, x: number, y: number, color: RGB, reach: number, gap: number): boolean {
+  const { w, h } = doc, X = Math.floor(x), Y = Math.floor(y);
+  if (X < 0 || Y < 0 || X >= w || Y >= h) return false;
+  const seen = new Uint8ClampedArray(w * h * 4), light = doc.relief, start = Y * w + X;
+  doc.relief = 0;
+  doc.render({ x0: 0, y0: 0, x1: w, y1: h }, seen);
+  doc.relief = light;
+  const [r, g, b] = [seen[start * 4]!, seen[start * 4 + 1]!, seen[start * 4 + 2]!], far = 12 + 330 * reach * reach, wall = new Uint8Array(w * h);
+  for (let i = 0, q = 0; i < wall.length; i++, q += 4) wall[i] = Math.abs(seen[q]! - r) + Math.abs(seen[q + 1]! - g) + Math.abs(seen[q + 2]! - b) > far ? 1 : 0;
+  // Thicker walls close small gaps in a line. What they covered is given back afterwards.
+  let thick = Math.round(gap), shut = wall;
+  if (thick > 0) { shut = wall.slice(); widen(shut, w, h, thick); if (shut[start]) { thick = 0; shut = wall; } }
+  const area = pour(shut, w, h, start);
   if (thick) { widen(area, w, h, thick); for (let i = 0; i < area.length; i++) if (wall[i]) area[i] = 0; }
+  const paint = doc.layer.px[start * 4 + 3]!;
+  if (!((paint === 0 || paint > 230) && clean(area, w)) && dye(doc, X, Y, color, far)) return true;
   // One pixel further, underneath what is there, so no pale line is left along an edge.
   const wide = area.slice();
   widen(wide, w, h, 1);
