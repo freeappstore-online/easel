@@ -1,12 +1,18 @@
 /** Every brush in the box: what it is called, and how it moves. */
+import { bright } from './bright';
+import { craft } from './craft';
 import type { Doc } from './doc';
 import { Smudge, capsule } from './dry';
+import { IMPASTO, type Stroke, type StrokeSettings, dash, tone } from './marks';
+import type { PaperId } from './paper';
 import { Ribbon, type RibbonStyle } from './ribbon';
 import { Path, type PathPoint, type Sample } from './stroke';
 import { type RGB, Rand, clamp, hslToRgb, lerp, mixPaint, rgbToHsl, smooth } from './util';
 import type { Water } from './water';
 
-export type MediumId = 'vangogh' | 'oil' | 'water' | 'pencil' | 'dots' | 'charcoal' | 'pastel' | 'ink';
+export type { Stroke, StrokeSettings } from './marks';
+export type MediumId = 'vangogh' | 'oil' | 'water' | 'pencil' | 'dots' | 'charcoal' | 'pastel' | 'ink' | 'spray' | 'neon' | 'pop' | 'mosaic' | 'block' | 'gold' | 'engrave' | 'stitch';
+export type GroupId = 'paint' | 'draw' | 'craft';
 export interface BrushDef {
   id: string; name: string; medium: MediumId;
   /** Widths in painting pixels: smallest, largest, and where it starts. */
@@ -14,18 +20,34 @@ export interface BrushDef {
   /** What the second slider is called, and where it starts. */
   flowName: string; flow: number;
   hint: string;
+  /** What the first slider is called, when it is not the size. */
+  sizeName?: string;
 }
-export interface Medium { id: MediumId; name: string; blurb: string; paper: 'linen' | 'cold' | 'cartridge' | 'tan' }
+export interface Medium {
+  id: MediumId; name: string; blurb: string; paper: PaperId; group: GroupId;
+  /** A colour this style starts with, where any other would hide what it is. */
+  color?: string;
+}
 
+/** The styles sit in three drawers, so a phone can show one drawer without scrolling. */
+export const GROUPS: readonly { id: GroupId; name: string }[] = [{ id: 'paint', name: 'Paint' }, { id: 'draw', name: 'Draw' }, { id: 'craft', name: 'Craft' }];
 export const MEDIA: readonly Medium[] = [
-  { id: 'vangogh', name: 'Van Gogh', blurb: 'Thick strokes that swirl', paper: 'linen' },
-  { id: 'oil', name: 'Oil', blurb: 'Loaded, mixing paint', paper: 'linen' },
-  { id: 'water', name: 'Watercolour', blurb: 'Wet washes that spread', paper: 'cold' },
-  { id: 'pencil', name: 'Pencil', blurb: 'Grain, pressure and tilt', paper: 'cartridge' },
-  { id: 'dots', name: 'Impressionist', blurb: 'Broken colour and dots', paper: 'linen' },
-  { id: 'charcoal', name: 'Charcoal', blurb: 'Deep, dusty and smudgy', paper: 'cartridge' },
-  { id: 'pastel', name: 'Pastel', blurb: 'Soft, bright and chalky', paper: 'tan' },
-  { id: 'ink', name: 'Ink', blurb: 'Brush pen, nib and marker', paper: 'cartridge' },
+  { id: 'vangogh', name: 'Van Gogh', blurb: 'Thick strokes that swirl', paper: 'linen', group: 'paint' },
+  { id: 'oil', name: 'Oil', blurb: 'Loaded, mixing paint', paper: 'linen', group: 'paint' },
+  { id: 'water', name: 'Watercolour', blurb: 'Wet washes that spread', paper: 'cold', group: 'paint' },
+  { id: 'dots', name: 'Impressionist', blurb: 'Broken colour and dots', paper: 'linen', group: 'paint' },
+  { id: 'spray', name: 'Spray paint', blurb: 'Mist, fat caps and drips', paper: 'grey', group: 'paint' },
+  { id: 'neon', name: 'Neon', blurb: 'Light that glows in the dark', paper: 'night', group: 'paint' },
+  { id: 'pencil', name: 'Pencil', blurb: 'Grain, pressure and tilt', paper: 'cartridge', group: 'draw' },
+  { id: 'charcoal', name: 'Charcoal', blurb: 'Deep, dusty and smudgy', paper: 'cartridge', group: 'draw' },
+  { id: 'pastel', name: 'Pastel', blurb: 'Soft, bright and chalky', paper: 'tan', group: 'draw' },
+  { id: 'ink', name: 'Ink', blurb: 'Brush pen, nib and marker', paper: 'cartridge', group: 'draw' },
+  { id: 'engrave', name: 'Engraving', blurb: 'Cut lines that build shade', paper: 'cartridge', group: 'draw' },
+  { id: 'pop', name: 'Pop art', blurb: 'Comic dots and bold outlines', paper: 'cartridge', group: 'draw' },
+  { id: 'mosaic', name: 'Mosaic', blurb: 'Tiles, pebbles and stained glass', paper: 'cartridge', group: 'craft' },
+  { id: 'block', name: 'Woodblock', blurb: 'Printed waves, foam and fades', paper: 'cartridge', group: 'craft' },
+  { id: 'gold', name: 'Gold leaf', blurb: 'Metal leaf and golden spirals', paper: 'tan', group: 'craft', color: '#d9a62e' },
+  { id: 'stitch', name: 'Embroidery', blurb: 'Raised, shining thread', paper: 'linen', group: 'craft' },
 ];
 
 const b = (medium: MediumId, id: string, name: string, min: number, max: number, size: number, flowName: string, flow: number, hint: string): BrushDef => ({ medium, id, name, min, max, size, flowName, flow, hint });
@@ -63,24 +85,57 @@ export const BRUSHES: readonly BrushDef[] = [
   b('ink', 'in-fine', 'Fine liner', 1.5, 14, 4, 'Ink', 1, 'An even line'),
   b('ink', 'in-sumi', 'Dry ink brush', 14, 200, 70, 'Ink', 0.55, 'Streaky strokes that run out'),
   b('ink', 'in-marker', 'Marker', 10, 120, 40, 'Ink', 0.55, 'See-through colour that darkens in layers'),
+  b('spray', 'sp-soft', 'Soft spray', 24, 420, 150, 'Paint', 0.6, 'Fine mist for shading and glow'),
+  b('spray', 'sp-fat', 'Fat cap', 16, 220, 74, 'Paint', 0.75, 'Heavy paint that runs down the wall'),
+  b('spray', 'sp-thin', 'Skinny cap', 6, 60, 16, 'Paint', 0.8, 'A tight line with a little mist around it'),
+  b('spray', 'sp-mop', 'Drip marker', 8, 110, 34, 'Drips', 0.6, 'A solid, dripping line'),
+  b('spray', 'sp-splash', 'Paint splash', 50, 460, 220, 'Splash', 0.6, 'Tap to throw paint'),
+  b('neon', 'ne-tube', 'Neon tube', 4, 46, 12, 'Glow', 0.6, 'A bright glass tube with a glow around it'),
+  b('neon', 'ne-ribbon', 'Light ribbon', 30, 340, 130, 'Brightness', 0.6, 'Fine threads of light that twist'),
+  b('neon', 'ne-aurora', 'Northern lights', 60, 460, 220, 'Brightness', 0.6, 'Drag sideways to hang a curtain of light'),
+  b('neon', 'ne-star', 'Sparkles', 30, 360, 140, 'How many', 0.5, 'Stars and glints'),
+  b('neon', 'ne-glow', 'Soft glow', 30, 420, 170, 'Brightness', 0.5, 'A haze of light'),
+  b('pop', 'po-dots', 'Comic dots', 30, 340, 140, 'Dot size', 0.6, 'Printed dots that always line up'),
+  b('pop', 'po-lines', 'Comic stripes', 30, 340, 140, 'Thickness', 0.5, 'Slanted lines that always line up'),
+  b('pop', 'po-outline', 'Outlined colour', 8, 130, 38, 'Pressure', 0.7, 'Colour with its own black outline and shine'),
+  b('pop', 'po-burst', 'Speed lines', 30, 340, 110, 'How many', 0.5, 'Press where the centre goes, then drag outwards'),
+  b('mosaic', 'mo-tile', 'Square tiles', 30, 300, 110, 'Variety', 0.6, 'Rows of tiles that follow your hand'),
+  b('mosaic', 'mo-broken', 'Broken tile', 40, 340, 130, 'Variety', 0.6, 'Shards that fit together'),
+  b('mosaic', 'mo-pebble', 'Pebbles', 40, 340, 130, 'Variety', 0.6, 'Smooth stones set in sand'),
+  b('mosaic', 'mo-glass', 'Stained glass', 60, 420, 200, 'Variety', 0.6, 'Glowing panes held by lead'),
+  b('mosaic', 'mo-lead', 'Lead line', 4, 50, 14, 'Thickness', 0.6, 'The dark metal between panes'),
+  b('block', 'wb-line', 'Key line', 3, 60, 16, 'Ink', 0.85, 'A carved line, thin to thick with pressure'),
+  b('block', 'wb-flat', 'Flat colour', 14, 320, 100, 'Ink', 0.8, 'Even colour with the grain of the wood in it'),
+  b('block', 'wb-fade', 'Fading colour', 40, 460, 190, 'Ink', 0.9, 'Full on one side of the stroke, gone on the other'),
+  b('block', 'wb-waves', 'Wave pattern', 50, 400, 180, 'Ink', 0.5, 'Rows of round waves'),
+  b('block', 'wb-foam', 'Foam and clouds', 40, 340, 140, 'Outline', 0.5, 'Piled curls for breaking waves'),
+  b('gold', 'go-leaf', 'Gold leaf', 40, 420, 170, 'Cover', 0.7, 'Creased, shining sheets of metal'),
+  b('gold', 'go-spiral', 'Spirals', 50, 400, 170, 'Thickness', 0.5, 'A stem that sprouts golden curls'),
+  b('gold', 'go-ornament', 'Ornaments', 50, 400, 180, 'Variety', 0.6, 'Eyes, rounds and checks on gold'),
+  b('gold', 'go-line', 'Raised line', 3, 50, 13, 'Shine', 0.6, 'A rounded line of metal'),
+  b('gold', 'go-dust', 'Glitter', 24, 360, 120, 'How much', 0.5, 'Loose flakes that catch the light'),
+  b('engrave', 'en-hatch', 'Hatching', 24, 340, 130, 'Depth', 0.6, 'Press harder and the lines swell'),
+  b('engrave', 'en-cross', 'Cross-hatching', 24, 340, 130, 'Depth', 0.75, 'More layers of line as you press'),
+  b('engrave', 'en-round', 'Round form', 20, 260, 90, 'Depth', 0.7, 'Curved lines that make a stroke look solid'),
+  b('engrave', 'en-dots', 'Stipple', 24, 340, 130, 'Depth', 0.6, 'Shade built from tiny dots'),
+  b('stitch', 'em-satin', 'Satin stitch', 14, 180, 56, 'Closeness', 0.7, 'Smooth bands of thread, for petals and leaves'),
+  b('stitch', 'em-fill', 'Thread painting', 30, 300, 110, 'Closeness', 0.7, 'Long and short stitches that follow your hand'),
+  b('stitch', 'em-cross', 'Cross stitch', 24, 320, 120, 'Thread', 0.6, 'Little crosses on an even grid'),
+  b('stitch', 'em-chain', 'Chain stitch', 12, 90, 30, 'Thread', 0.6, 'Linked loops, for stems and outlines'),
+  b('stitch', 'em-run', 'Running stitch', 8, 60, 20, 'Thread', 0.6, 'A dashed line of thread'),
 ];
 export const ERASER: BrushDef = b('pencil', 'eraser', 'Eraser', 4, 260, 60, 'Strength', 1, 'Rubs out on this layer');
-export const brushOf = (id: string): BrushDef => (id === 'eraser' ? ERASER : BRUSHES.find((x) => x.id === id) ?? BRUSHES[0]!);
+/** What the hand can hold in place of a brush. */
+export const TOOLS: readonly BrushDef[] = [
+  ERASER,
+  { ...b('pencil', 'tl-fill', 'Fill', 1, 24, 4, 'Reach', 0.35, 'Tap an area to pour colour into it'), sizeName: 'Gaps' },
+  b('pencil', 'tl-push', 'Push', 30, 600, 170, 'Strength', 0.8, 'Drag the paint about'),
+  b('pencil', 'tl-twirl', 'Twirl', 40, 700, 240, 'Strength', 0.6, 'Hold to wind the paint round'),
+  b('pencil', 'tl-swell', 'Swell', 40, 700, 220, 'Strength', 0.6, 'Hold to blow it up'),
+  b('pencil', 'tl-pinch', 'Pinch', 40, 700, 220, 'Strength', 0.6, 'Hold to draw it in'),
+];
+export const brushOf = (id: string): BrushDef => (TOOLS.find((x) => x.id === id) ?? BRUSHES.find((x) => x.id === id) ?? BRUSHES[0]!);
 
-export interface StrokeSettings {
-  brush: string; size: number; flow: number; color: RGB; seed: number;
-  /** Colour to use at a point instead, for painting from a photo. */
-  pick?: ((x: number, y: number) => RGB) | null;
-}
-export interface Stroke { add(p: Sample): void; end(): void }
-
-/** Shifts a colour a little, the way no two loads of a brush are the same. */
-function vary(c: RGB, rnd: Rand, hue: number, light: number, sat = 0.08): RGB {
-  const [h, s, l] = rgbToHsl(c);
-  return hslToRgb(h + rnd.bell() * hue, clamp(s + rnd.bell() * sat + (s > 0.08 ? 0.03 : 0)), clamp(l + rnd.bell() * light, 0.03, 0.97));
-}
-
-const IMPASTO: RibbonStyle = { body: 140, groove: 0.62, ridge: 0.7, pickup: 0.17, reach: 20, load: 1.1, streak: 0.42, round: 0.8 };
 const STYLES: Record<string, RibbonStyle> = {
   'oil-flat': { body: 96, groove: 0.7, ridge: 0.55, pickup: 0.42, reach: 17, load: 1.08, streak: 0.22, round: 0.12 },
   'oil-round': { body: 92, groove: 0.6, ridge: 0.5, pickup: 0.36, reach: 45, load: 1.1, streak: 0.18, round: 1 },
@@ -148,25 +203,6 @@ class Lanes implements Stroke {
   add(p: Sample) { this.path.add(p); }
   end() { this.path.finish(); this.close(); if (!this.moved) this.tap(); }
 }
-/** His loads: mostly the colour, some lighter, some deeper, and now and then a bold neighbour. */
-function tone(c: RGB, rnd: Rand): RGB {
-  const k = rnd.next(), [h, s, l] = rgbToHsl(c);
-  if (k < 0.16) return hslToRgb(h + rnd.bell() * 8, s, clamp(l + 0.13 + rnd.next() * 0.09, 0, 0.94));
-  if (k < 0.30) return hslToRgb(h + rnd.bell() * 10, clamp(s + 0.06), clamp(l * 0.66));
-  if (k < 0.38 && s > 0.12) {
-    // Yellow turned towards green goes neon, so yellows lean to orange or to a quiet olive.
-    const yellow = h > 36 && h < 80, up = rnd.next() >= 0.5;
-    return yellow && up ? hslToRgb(h + 9, clamp(s * 0.6), clamp(l * 0.82)) : hslToRgb(h + (up ? 20 : -20), clamp(s + 0.05), l);
-  }
-  return vary(c, rnd, 9, 0.055);
-}
-function dash(doc: Doc, x: number, y: number, a: number, w: number, len: number, c: RGB, st: RibbonStyle, rnd: Rand, bend = 0) {
-  const r = new Ribbon(doc, w, c, st, (rnd.next() * 1e6) | 0), n = Math.max(3, Math.ceil(len / Math.max(1.5, w * 0.2))), core = Math.max(len - w * 0.5, w * 0.4);
-  let X = x - (Math.cos(a) * core) / 2, Y = y - (Math.sin(a) * core) / 2, dir = a - bend / 2;
-  for (let i = 0; i <= n; i++) { r.to(X, Y, dir, (w / 2) * (0.8 + 0.2 * smooth(0, 0.3, i / n)), 0.8); X += (Math.cos(dir) * core) / n; Y += (Math.sin(dir) * core) / n; dir += bend / n; }
-  r.lift();
-}
-
 /** Rings of strokes that grow from where you press, like the stars over Saint-Remy. */
 class Swirl implements Stroke {
   private c: Sample | null = null; private ring = 0; private spin: number; private phase: number; private readonly rnd: Rand;
@@ -333,5 +369,7 @@ export function startStroke(doc: Doc, water: Water, set: StrokeSettings): Stroke
     case 'ch-smudge': case 'ps-smudge': return new Rub(doc, set);
   }
   if (set.brush.startsWith('wc-')) return new Wet(water, set);
+  if (/^(sp|ne|po)-/.test(set.brush)) return bright(doc, set);
+  if (/^(mo|wb|go|en|em)-/.test(set.brush)) return craft(doc, set);
   return STYLES[set.brush] ? new Single(doc, set) : new Mark(doc, set);
 }

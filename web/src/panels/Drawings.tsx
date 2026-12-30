@@ -1,12 +1,13 @@
 /** Drawings on the go: the row beside the easel, and the dialogs it shares with the gallery. */
 import { ConfirmDialog, Modal, useToast } from '@freeappstore/sdk/ui';
 import { type FormEvent, type ReactNode, useLayoutEffect, useRef, useState } from 'react';
-import { BRUSHES, MEDIA, type MediumId, brushOf } from '../engine/brushes';
+import { BRUSHES, type MediumId, brushOf } from '../engine/brushes';
 import { PAPERS } from '../engine/paper';
 import { session } from '../lib/session';
 import { download, fileName } from '../lib/share';
 import { type Card, type Shape, Unkept, backup, blank, duplicate, openCard, pageSize, paperFor, pickBrush, remove, rename, setTools, useStore } from '../lib/store';
 import { Button, Icon, IconButton, useLayout } from '../ui';
+import { StylePicker } from './BrushPanel';
 
 const SHAPES: { id: Shape; name: string; box: string }[] = [
   { id: 'screen', name: 'Fits my screen', box: 'h-9 w-6' }, { id: 'square', name: 'Square', box: 'size-8' }, { id: 'portrait', name: 'Portrait', box: 'h-9 w-7' }, { id: 'landscape', name: 'Landscape', box: 'h-7 w-9' },
@@ -71,7 +72,7 @@ export function NewDialog({ open, close, done }: { open: boolean; close: () => v
         if (medium !== brushOf(tools.brush).medium) pickBrush(tools.last[medium] ?? BRUSHES.find((b) => b.medium === medium)!.id);
         close();
         await blank(pageSize(shape, large), paperFor(medium), lose);
-        setTools({ erasing: false });
+        setTools({ tool: '' });
         done?.();
       })} />
     </Modal>
@@ -84,7 +85,7 @@ function New({ make, busy }: { make: (s: Shape, large: boolean, m: MediumId) => 
   return (
     <div className="grid gap-2.5">
       <div role="group" aria-label="Shape" className="grid grid-cols-4 gap-1.5">{SHAPES.map((p) => <button key={p.id} type="button" aria-pressed={p.id === shape} onClick={() => setShape(p.id)} className={`${tile(p.id === shape)} grid content-between justify-items-center gap-1 text-xs`}><span className="grid h-9 place-items-center"><span className={`rounded-sm border border-line-strong bg-paper ${p.id === 'screen' && screen.w > screen.h ? 'h-6 w-9' : p.box}`} /></span>{p.name}</button>)}</div>
-      <div role="group" aria-label="Style" className="grid grid-cols-3 gap-1.5">{MEDIA.map((m) => <button key={m.id} type="button" aria-pressed={m.id === medium} onClick={() => setMedium(m.id)} className={`${tile(m.id === medium)} text-xs`}>{m.name}</button>)}</div>
+      <StylePicker medium={medium} choose={setMedium} />
       <label className="flex min-h-11 cursor-pointer items-center gap-2.5 text-sm font-semibold"><input type="checkbox" className="size-5 accent-accent" checked={large} onChange={(e) => setLarge(e.target.checked)} />Large, for printing<span className="ml-auto text-xs font-normal tabular-nums text-muted">{s.w} × {s.h}</span></label>
       <Button main disabled={busy} onClick={() => make(shape, large, medium)}>Start drawing</Button>
     </div>
