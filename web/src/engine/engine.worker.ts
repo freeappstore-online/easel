@@ -10,6 +10,10 @@ export type StrokeStart = Omit<StrokeSettings, 'pick'> & { photo?: boolean; mirr
 export type Ask =
   | { t: 'new'; w: number; h: number; paper: PaperId }
   | { t: 'open'; file: ArrayBuffer }
+  /** Sets the painting aside with its undo steps, so coming straight back to it loses nothing. */
+  | { t: 'park'; key: string }
+  /** Answers with its change count, or -1 if it is no longer set aside. */
+  | { t: 'resume'; key: string }
   | { t: 'save' }
   | { t: 'picture'; max?: number }
   | { t: 'color'; x: number; y: number }
@@ -29,6 +33,9 @@ export type FromWorker =
 const post = (m: FromWorker, move: Transferable[] = []) => (self as unknown as { postMessage(m: unknown, t: Transferable[]): void }).postMessage(m, move);
 let studio: Studio | null = null, waiting = false, timer: ReturnType<typeof setTimeout> | null = null, told = '', lastTick = 0;
 const queue: { ps: Sample[] }[] = [];
+/** Paintings set aside, newest last. Each can hold tens of megabytes, so only a couple are kept. */
+const parked = new Map<string, Studio>();
+const PARKED = 2, PARKED_UNDO = 40e6;
 
 const state = () => {
   if (!studio) return;
@@ -59,9 +66,23 @@ const wake = (ms = 0) => { if (timer !== null) { if (ms > 0) return; clearTimeou
 async function answer(ask: Ask): Promise<{ value: unknown; move?: Transferable[] }> {
   if (ask.t === 'new') { studio = new Studio(ask.w, ask.h, ask.paper); told = ''; return { value: true }; }
   if (ask.t === 'open') { const next = await Studio.open(new Uint8Array(ask.file)); studio = next; told = ''; return { value: true }; }
+  if (ask.t === 'resume') {
+    const s = parked.get(ask.key);
+    if (!s) return { value: -1 };
+    parked.delete(ask.key);
+    s.doc.dirtyAll();
+    studio = s; told = '';
+    return { value: s.change };
+  }
   if (ask.t === 'preview') { const px = preview(ask.id, ask.color, ask.other, ask.paper); return { value: px, move: [px.buffer] }; }
   if (!studio) throw new Error('No painting is open.');
   drain();
+  if (ask.t === 'park') {
+    studio.end(); studio.trim(PARKED_UNDO); studio.setPhoto(null);
+    parked.set(ask.key, studio);
+    while (parked.size > PARKED) parked.delete(parked.keys().next().value!);
+    return { value: true };
+  }
   if (ask.t === 'save') { const change = studio.change, bytes = await studio.save(); return { value: { bytes, change }, move: [bytes.buffer] }; }
   if (ask.t === 'picture') { const p = studio.picture(ask.max); return { value: p, move: [p.data.buffer] }; }
   if (ask.t === 'color') return { value: studio.doc.colorAt(ask.x, ask.y) };

@@ -101,8 +101,12 @@ export class Studio {
   private push(s: Step) {
     this.undoes.push(s);
     this.redoes = [];
+    this.trim(UNDO_BYTES);
+  }
+  /** Forgets the oldest steps until the rest fit in this many bytes. */
+  trim(most: number) {
     let n = this.undoes.reduce((a, x) => a + x.bytes, 0);
-    while (this.undoes.length > 1 && (n > UNDO_BYTES || this.undoes.length > UNDO_STEPS)) n -= this.undoes.shift()!.bytes;
+    while (this.undoes.length > 1 && (n > most || this.undoes.length > UNDO_STEPS)) n -= this.undoes.shift()!.bytes;
   }
 
   // Undo ---------------------------------------------------------------------

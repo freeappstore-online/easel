@@ -4,7 +4,7 @@ import { paperOf } from '../engine/paper';
 import type { StudioState } from '../engine/studio';
 
 type Answers = {
-  new: true; open: true; settle: true;
+  new: true; open: true; settle: true; park: true; resume: number;
   save: { bytes: Uint8Array<ArrayBuffer>; change: number };
   picture: { w: number; h: number; data: Uint8ClampedArray<ArrayBuffer> };
   color: [number, number, number];

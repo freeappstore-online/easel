@@ -20,15 +20,19 @@ export interface Shared {
   storage: 'ok' | 'off' | 'full';
   id: string; name: string; saving: boolean; dirty: boolean;
   cards: Card[]; tools: Tools;
+  /** Drawings on the go, in the order they stand beside the easel. They keep their places while you work. */
+  desk: string[];
   photo: { url: string; opacity: number; use: boolean } | null;
 }
 
 const NS = 'easel';
 const first: Tools = { brush: 'vg-flow', color: '#2a5db0', recent: [], erasing: false, mirror: false, set: {}, last: {} };
 const isTools = (v: unknown): v is Tools => { const t = v as Tools; return typeof t === 'object' && t !== null && BRUSHES.some((b) => b.id === t.brush) && isHex(t.color) && Array.isArray(t.recent) && typeof t.set === 'object' && typeof t.last === 'object'; };
+const isIds = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === 'string');
+const DESK = 12;
 const isCards = (v: unknown): v is Card[] => Array.isArray(v) && v.every((c) => typeof c?.id === 'string' && typeof c.name === 'string');
 
-let state: Shared = { status: 'opening', storage: 'ok', id: '', name: '', saving: false, dirty: false, cards: [], tools: first, photo: null };
+let state: Shared = { status: 'opening', storage: 'ok', id: '', name: '', saving: false, dirty: false, cards: [], tools: first, desk: [], photo: null };
 const ears = new Set<() => void>();
 const put = (p: Partial<Shared>) => { state = { ...state, ...p }; for (const f of ears) f(); };
 export const useStore = () => useSyncExternalStore((f) => { ears.add(f); return () => { ears.delete(f); }; }, () => state);
@@ -73,7 +77,7 @@ const fresh = () => (typeof crypto.randomUUID === 'function' ? crypto.randomUUID
 export type Shape = 'screen' | 'landscape' | 'portrait' | 'square';
 export function pageSize(shape: Shape, large = false): { w: number; h: number } {
   // Two panels stand beside the page on a big screen; see useLayout.
-  const sides = innerWidth >= 1024 && innerHeight >= 600 ? 528 : 0, portrait = innerHeight > innerWidth - sides, a = shape === 'square' ? 1 : shape === 'landscape' ? 4 / 3 : shape === 'portrait' ? 3 / 4 : portrait ? Math.max(0.62, (innerWidth - sides) / Math.max(1, innerHeight - (sides ? 80 : 190))) : Math.min(1.7, (innerWidth - sides) / Math.max(1, innerHeight - 80));
+  const sides = innerWidth >= 1024 && innerHeight >= 600 ? 528 : 0, portrait = innerHeight > innerWidth - sides, a = shape === 'square' ? 1 : shape === 'landscape' ? 4 / 3 : shape === 'portrait' ? 3 / 4 : portrait ? Math.max(0.62, (innerWidth - sides) / Math.max(1, innerHeight - (sides ? 128 : 240))) : Math.min(1.7, (innerWidth - sides) / Math.max(1, innerHeight - (sides ? 128 : 80)));
   const small = Math.min(innerWidth, innerHeight) < 600, area = large ? 3.2e6 : small ? 1.25e6 : 1.7e6;
   const w = Math.round(Math.sqrt(area * a) / 4) * 4;
   return { w, h: Math.round(w / a / 4) * 4 };
@@ -100,6 +104,8 @@ export async function start() {
     if (cards.ok) put({ cards: cards.value ?? [] });
     else { db = null; put({ storage: 'off' }); }
   } else put({ storage: 'off' });
+  const desk = getPreference(NS, 'desk', isIds), kept = (desk.ok && desk.value ? desk.value : state.cards.slice(0, 8).map((c) => c.id).reverse()).filter((d) => state.cards.some((c) => c.id === d));
+  put({ desk: kept });
   const last = getPreference<string>(NS, 'open');
   const card = last.ok ? state.cards.find((c) => c.id === last.value) : undefined;
   try {
@@ -107,30 +113,68 @@ export async function start() {
     put({ status: 'ready' });
   } catch { put({ status: 'broken' }); }
 }
-function begin(id: string, name: string, at: number) {
+function begin(id: string, name: string, at: number, change = 0) {
   clearTimeout(timer);
-  savedAt = 0; rev = at;
+  savedAt = change; rev = at;
   setPhoto(null);
-  put({ id, name, dirty: false });
+  // A page left blank was never kept, so it leaves no gap behind.
+  const desk = state.desk.filter((d) => d === id || state.cards.some((c) => c.id === d));
+  const dirty = change < (session().state?.change ?? 0) && at > 0;
+  put({ id, name, dirty });
+  if (dirty) timer = setTimeout(() => { void save(); }, 2500);
+  seat(desk.includes(id) ? desk : [...desk, id]);
+}
+/** Keeps the row of drawings, dropping the one untouched for longest when it is full. */
+function seat(desk: string[]) {
+  const age = (d: string) => (d === state.id ? Infinity : state.cards.find((c) => c.id === d)?.at ?? 0), list = [...desk];
+  while (list.length > DESK) list.splice(list.reduce((m, d, i) => (age(d) < age(list[m]!) ? i : m), 0), 1);
+  put({ desk: list });
+  setPreference(NS, 'desk', list);
 }
 function nextName() { for (let n = state.cards.length + 1; ; n++) { const name = `Painting ${n}`; if (!state.cards.some((c) => c.name === name)) return name; } }
-export async function blank(size: { w: number; h: number }, paper: PaperId, name?: string) {
+/** Thrown when the painting on the easel could not be kept and would be lost by moving on. */
+export class Unkept extends Error { constructor() { super('This drawing could not be kept on this device.'); } }
+const spot = (id: string, r: number) => `${id}:${r}`;
+/** How much of each painting set aside in the engine had been saved. */
+const aside = new Map<string, number>();
+/** Puts the painting on the easel away safely. With `lose`, moves on even if it can't be kept. */
+async function leave(lose: boolean) {
+  const s = session();
   await save();
-  await session().ask<'new'>({ t: 'new', ...size, paper });
-  begin(fresh(), name?.trim() || nextName(), 0);
+  // A stroke may have landed while that was being written.
+  if ((s.state?.change ?? 0) > savedAt) await save();
+  if ((s.state?.change ?? 0) > savedAt && savedAt !== Infinity) { if (!lose) throw new Unkept(); return; }
+  if (db && state.id && savedAt !== Infinity && state.cards.some((c) => c.id === state.id)) { const key = spot(state.id, rev); await s.ask<'park'>({ t: 'park', key }); aside.set(key, savedAt); }
 }
-export async function openCard(id: string): Promise<boolean> {
+let moves: Promise<unknown> = Promise.resolve();
+/** One move at a time, in the order they were asked for. */
+function move<T>(f: () => Promise<T>): Promise<T> {
+  const mine = moves.then(f);
+  moves = mine.catch(() => undefined);
+  return mine;
+}
+export const blank = (size: { w: number; h: number }, paper: PaperId, lose = false) => move(async () => {
+  await leave(lose);
+  await session().ask<'new'>({ t: 'new', ...size, paper });
+  begin(fresh(), nextName(), 0);
+});
+export const openCard = (id: string, lose = false): Promise<boolean> => move(async () => {
   if (!db) return false;
   if (id === state.id) return true;
-  await save();
-  const r = await getRecord<Blob>(db, `painting-${id}`), card = state.cards.find((c) => c.id === id);
-  if (!r.ok || !r.value || !card) return false;
-  const file = await r.value.arrayBuffer();
-  await session().ask<'open'>({ t: 'open', file }, [file]);
-  begin(id, card.name, card.rev);
+  await leave(lose);
+  const card = state.cards.find((c) => c.id === id);
+  if (!card) return false;
+  const change = await session().ask<'resume'>({ t: 'resume', key: spot(id, card.rev) });
+  if (change < 0) {
+    const r = await getRecord<Blob>(db, `painting-${id}`);
+    if (!r.ok || !r.value) return false;
+    const file = await r.value.arrayBuffer();
+    await session().ask<'open'>({ t: 'open', file }, [file]);
+  }
+  begin(id, card.name, card.rev, change < 0 ? 0 : aside.get(spot(id, card.rev)) ?? 0);
   setPreference(NS, 'open', id);
   return true;
-}
+});
 
 /** Draws engine pixels onto a canvas that can be saved as a picture. */
 export async function picture(max?: number): Promise<HTMLCanvasElement> {
@@ -169,7 +213,9 @@ async function write() {
     if (!r.ok) { put({ saving: false, storage: r.reason === 'quota' ? 'full' : 'off' }); return; }
     rev = cards[0]!.rev; savedAt = file.change;
     setPreference(NS, 'open', id);
+    const was = state.id;
     put({ saving: false, storage: 'ok', cards, id, name, dirty: (s.state?.change ?? 0) > savedAt });
+    seat(state.desk.map((d) => (d === was ? id : d)));
   } catch { put({ saving: false, storage: 'off' }); }
 }
 
@@ -195,14 +241,14 @@ export async function duplicate(id: string): Promise<boolean> {
   const copy: Card = { ...old, id: fresh(), name: `${old.name} copy`, at: Date.now(), rev: 1 }, data = file.value;
   let cards = state.cards;
   const r = await withTransaction(db, 'readwrite', async (tx) => { cards = [copy, ...(((await tx.get('cards')) as Card[] | undefined) ?? [])]; await tx.put(`painting-${copy.id}`, data); await tx.put('cards', cards); });
-  if (r.ok) put({ cards });
+  if (r.ok) { put({ cards }); const at = state.desk.indexOf(id); seat([...state.desk.slice(0, at + 1), copy.id, ...state.desk.slice(at + 1)]); }
   return r.ok;
 }
 export async function remove(id: string): Promise<boolean> {
   if (!db) return false;
   if (id === state.id) { savedAt = Infinity; clearTimeout(timer); await busy; }
   const ok = await change((l) => l.filter((c) => c.id !== id));
-  if (ok) await deleteRecord(db, `painting-${id}`);
+  if (ok) { await deleteRecord(db, `painting-${id}`); if (id !== state.id) seat(state.desk.filter((d) => d !== id)); }
   if (id === state.id) await blank(pageSize('screen'), paperFor(brushOf(state.tools.brush).medium));
   return ok;
 }
@@ -213,15 +259,15 @@ export async function backup(id: string): Promise<Blob | null> {
   const r = await getRecord<Blob>(db, `painting-${id}`);
   return r.ok && r.value ? new Blob([r.value], { type: 'application/octet-stream' }) : null;
 }
-export async function openFile(file: File) {
-  await save();
+export const openFile = (file: File, lose = false) => move(async () => {
+  await leave(lose);
   const data = await file.arrayBuffer();
   await session().ask<'open'>({ t: 'open', file: data }, [data]);
   begin(fresh(), file.name.replace(/\.easel$/i, '').slice(0, 60) || nextName(), 0);
   // Not in the gallery yet, so save it even before it changes.
   savedAt = -1;
   await save();
-}
+});
 
 // A photo to paint from ------------------------------------------------------
 export function setPhoto(p: { url: string; px: Uint8ClampedArray } | null) {

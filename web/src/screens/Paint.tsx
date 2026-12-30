@@ -8,6 +8,7 @@ import { Stage } from '../lib/stage';
 import { active, adjust, handling, pickColor, setTools, start, useStore } from '../lib/store';
 import { BrushPanel } from '../panels/BrushPanel';
 import { ColorPanel } from '../panels/ColorPanel';
+import { DrawingRow } from '../panels/Drawings';
 import { LayerPanel } from '../panels/LayerPanel';
 import { PagePanel } from '../panels/PagePanel';
 import { Button, Icon, IconButton, Slider, pct, useLayout } from '../ui';
@@ -39,6 +40,8 @@ export function Paint() {
     return () => { st.stop(); stage.current = null; };
   }, [ready]);
   useEffect(() => { stage.current?.sync(); }, [engine]);
+  // Another drawing on the easel is shown whole.
+  useEffect(() => { stage.current?.fit(); setPanel(null); setPicking(false); }, [s.id]);
   useEffect(() => {
     const typing = (e: KeyboardEvent) => e.target instanceof HTMLElement && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) && (e.target as HTMLInputElement).type !== 'range';
     const down = (e: KeyboardEvent) => {
@@ -95,18 +98,21 @@ export function Paint() {
             </div>
           </aside>
         )}
-        <div className="relative min-h-0 min-w-0 flex-1 overflow-hidden bg-stage">
-          <div ref={el} data-stage="" className={`absolute inset-0 touch-none select-none overflow-hidden ${picking ? 'cursor-crosshair' : 'cursor-none'}`}>
-            <div ref={page} className="absolute left-0 top-0 origin-top-left shadow-lg [&>canvas]:block [&>canvas]:max-w-none">
-              {s.photo && <img src={s.photo.url} alt="" draggable={false} className="pointer-events-none absolute inset-0 size-full max-w-none" style={{ opacity: s.photo.opacity }} />}
+        <div className={`flex min-h-0 min-w-0 flex-1 ${onSide ? '' : 'flex-col'}`}>
+          {ready && <DrawingRow />}
+          <div className="relative min-h-0 min-w-0 flex-1 overflow-hidden bg-stage">
+            <div ref={el} data-stage="" className={`absolute inset-0 touch-none select-none overflow-hidden ${picking ? 'cursor-crosshair' : 'cursor-none'}`}>
+              <div ref={page} className="absolute left-0 top-0 origin-top-left shadow-lg [&>canvas]:block [&>canvas]:max-w-none">
+                {s.photo && <img src={s.photo.url} alt="" draggable={false} className="pointer-events-none absolute inset-0 size-full max-w-none" style={{ opacity: s.photo.opacity }} />}
+              </div>
+              <div ref={ring} className={`pointer-events-none absolute left-0 top-0 rounded-full border border-white opacity-0 mix-blend-difference ${picking ? 'hidden' : ''}`} />
             </div>
-            <div ref={ring} className={`pointer-events-none absolute left-0 top-0 rounded-full border border-white opacity-0 mix-blend-difference ${picking ? 'hidden' : ''}`} />
+            {!ready && <p role="status" className="absolute inset-0 grid place-items-center text-sm font-semibold text-muted">Setting up your easel…</p>}
+            {picking && <Pill>Tap the painting to pick a colour</Pill>}
+            {!picking && ready && !panel && engine.change === 0 && s.cards.length === 0 && <Pill>Paint anywhere. Pinch to zoom, two fingers tap to undo.</Pill>}
+            {s.storage !== 'ok' && <Pill bad>{s.storage === 'full' ? 'This device is full, so this painting is not being kept. Save it as a picture.' : 'This browser is not keeping paintings. Save yours as a picture before you leave.'}</Pill>}
+            {popover}
           </div>
-          {!ready && <p role="status" className="absolute inset-0 grid place-items-center text-sm font-semibold text-muted">Setting up your easel…</p>}
-          {picking && <Pill>Tap the painting to pick a colour</Pill>}
-          {!picking && ready && !panel && engine.change === 0 && s.cards.length === 0 && <Pill>Paint anywhere. Pinch to zoom, two fingers tap to undo.</Pill>}
-          {s.storage !== 'ok' && <Pill bad>{s.storage === 'full' ? 'This device is full, so this painting is not being kept. Save it as a picture.' : 'This browser is not keeping paintings. Save yours as a picture before you leave.'}</Pill>}
-          {popover}
         </div>
         {wide && engine && (
           <aside aria-label="Colour and layers" className="flex w-64 shrink-0 flex-col gap-3 overflow-y-auto border-l border-line bg-panel p-2.5">
