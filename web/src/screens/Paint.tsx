@@ -89,7 +89,7 @@ export function Paint() {
       : panel === 'tools' ? <ToolPanel side={onSide} pick={() => { setPanel(null); setPicking(true); }} done={() => setPanel(null)} />
       : panel === 'layers' ? <LayerPanel side={onSide} state={engine} /> : <PagePanel side={onSide} state={engine} fit={() => stage.current?.fit()} watch={() => { setPanel(null); setFilm(true); }} done={() => setPanel(null)} />);
   const popover = content && (
-    <div ref={pop} tabIndex={-1} role="dialog" aria-label={TITLES[panel!]} className={`absolute z-20 rounded-2xl border border-line bg-popover p-2.5 shadow-lg outline-none ${wide ? 'bottom-2 left-2 w-72' : onSide ? 'right-1 top-1 w-[min(27rem,calc(100%-0.5rem))]' : 'inset-x-1.5 bottom-1.5 mx-auto max-w-md'}`}>{content}</div>
+    <div ref={pop} tabIndex={-1} role="dialog" aria-label={TITLES[panel!]} className={`absolute z-20 select-none rounded-2xl border border-line bg-popover p-2.5 shadow-lg outline-none ${wide ? 'bottom-2 left-2 w-72' : onSide ? 'right-1 top-1 w-[min(27rem,calc(100%-0.5rem))]' : 'inset-x-1.5 bottom-1.5 mx-auto max-w-md'}`}>{content}</div>
   );
 
   return (
