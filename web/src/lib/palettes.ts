@@ -11,11 +11,21 @@ export const PALETTES: Record<MediumId, readonly string[]> = {
   charcoal: ['#1b1a1c', '#3a383b', '#625f62', '#8f8b8c', '#c6c1bd', '#f5f1ea', '#7d2f20', '#a8512f', '#5a3423', '#c79a6b', '#33475f', '#4a4f3f'],
   pastel: ['#f7f2e8', '#f3cf6b', '#ef9f63', '#e2695a', '#d97aa0', '#a886c9', '#6b84cf', '#69b3cf', '#6fb59a', '#9dbb63', '#8a5b46', '#33303a'],
   ink: ['#15151a', '#1f2f5c', '#4a2a22', '#8f1d22', '#1d4f42', '#5b5b66', '#e0402f', '#f08a24', '#f5cb2e', '#3aa35c', '#2f7fd0', '#8a4fc0'],
+  spray: ['#ff2f6d', '#ff7a1a', '#ffd21f', '#3ed65a', '#12c4c9', '#2a6bff', '#7b3ff2', '#e23bd0', '#f7f7f4', '#17171b', '#9a1c2e', '#0f5c4a'],
+  neon: ['#ff2d95', '#ff5b3a', '#ffb020', '#f4ff3a', '#3dff7a', '#16e0c8', '#22b8ff', '#4a6bff', '#8f4bff', '#e04bff', '#ff8ac6', '#f2f6ff'],
+  pop: ['#e4002b', '#ffd400', '#0067c6', '#00a5d8', '#ff7ab2', '#f58220', '#00985f', '#7a3fa0', '#f3c9a5', '#8c5a3c', '#ffffff', '#141218'],
+  mosaic: ['#1f4e8c', '#3f8fc0', '#7fc4cc', '#17766e', '#6a9a3f', '#d8b23a', '#e07f2f', '#b8382a', '#7d2b52', '#efe6d2', '#8a6a4a', '#2c2a30'],
+  block: ['#1f3f6e', '#4675a3', '#a9c4cf', '#2f4a48', '#7c9a78', '#d9c48a', '#e2a07a', '#c4513a', '#8a2f2c', '#d99aa0', '#6d5443', '#25252b'],
+  gold: ['#d9a62e', '#f0cf6a', '#b57a1f', '#c9c4b6', '#b8704a', '#7e1f26', '#1f4f4a', '#26346a', '#5b2a5c', '#3f6b3a', '#f2ead6', '#221c1a'],
+  engrave: ['#1b1a1f', '#4a2d1f', '#23355c', '#2f4a3a', '#6b1f24', '#5a5560', '#8a6a42', '#3c6f86', '#7a4a6a', '#a8472f', '#8d9199', '#c9b28a'],
+  stitch: ['#c22a3a', '#e8788a', '#f3b7bd', '#ee9a35', '#f4cf55', '#5c9a4a', '#2f6648', '#5bb0c4', '#2b57a0', '#6f4aa0', '#f6f0e4', '#4a2f28'],
 };
 /** What each brush's sample is painted with. */
 export const SAMPLE: Record<MediumId, readonly [string, string]> = {
   vangogh: ['#2a5db0', '#f4c21f'], oil: ['#b3202c', '#e9b63a'], water: ['#24408e', '#58b0b8'], pencil: ['#2e2e32', '#c4502e'],
   dots: ['#5f8fd0', '#f3a24a'], charcoal: ['#1b1a1c', '#7d2f20'], pastel: ['#e2695a', '#f3cf6b'], ink: ['#15151a', '#8f1d22'],
+  spray: ['#ff2f6d', '#12c4c9'], neon: ['#ff2d95', '#22b8ff'], pop: ['#e4002b', '#0067c6'], mosaic: ['#1f4e8c', '#e07f2f'],
+  block: ['#1f3f6e', '#c4513a'], gold: ['#d9a62e', '#d9a62e'], engrave: ['#1b1a1f', '#23355c'], stitch: ['#c22a3a', '#2b57a0'],
 };
 export const toRgb = (hex: string): RGB => [parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16)];
 export const toHex = (c: readonly number[]) => `#${c.map((v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0')).join('')}`;

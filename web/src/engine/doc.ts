@@ -4,7 +4,7 @@ import { clamp } from './util';
 
 export const TILE = 64;
 export type Blend = 'normal' | 'multiply';
-export interface Layer { id: number; name: string; visible: boolean; opacity: number; blend: Blend; px: Uint8Array; ht: Uint8Array; /** Goes up whenever the paint changes. */ rev: number }
+export interface Layer { id: number; name: string; visible: boolean; opacity: number; blend: Blend; px: Uint8Array; ht: Uint8Array; /** New paint only lands where there is paint already. */ locked: boolean; /** Goes up whenever the paint changes. */ rev: number }
 export type LayerInfo = Omit<Layer, 'px' | 'ht' | 'rev'>;
 export interface Rect { x0: number; y0: number; x1: number; y1: number }
 
@@ -36,6 +36,8 @@ export class Doc {
   relief = 0.7;
   nextId = 1;
   dirty: Rect = emptyRect();
+  /** What brushes have changed since this was last emptied. */
+  touched: Rect = emptyRect();
   overlay: Overlay | null = null;
   /** Coverage of the stroke being made, so a stroke never piles up on itself. */
   readonly mask: Float32Array;
@@ -55,7 +57,7 @@ export class Doc {
   }
   setPaper(id: PaperId) { this.paper = paperOf(id); this.grain = grainOf(this.paper.weave); this.dirtyAll(); }
   makeLayer(name: string): Layer {
-    return { id: this.nextId++, name, visible: true, opacity: 1, blend: 'normal', px: new Uint8Array(this.w * this.h * 4), ht: new Uint8Array(this.w * this.h), rev: 0 };
+    return { id: this.nextId++, name, visible: true, opacity: 1, blend: 'normal', locked: false, px: new Uint8Array(this.w * this.h * 4), ht: new Uint8Array(this.w * this.h), rev: 0 };
   }
   addLayer(name: string): Layer {
     const layer = this.makeLayer(name);
@@ -78,6 +80,7 @@ export class Doc {
       this.maskTiles.add(t);
     }
     grow(this.dirty, r.x0, r.y0, r.x1, r.y1);
+    grow(this.touched, r.x0, r.y0, r.x1, r.y1);
     return r;
   }
   clearMask() {
@@ -144,7 +147,11 @@ export class Doc {
             }
           }
         }
-        if (this.overlay && this.overlay.layerId === l.id && l.visible) this.overlay.shade(x0, x1, y, row);
+        if (this.overlay && this.overlay.layerId === l.id && l.visible) {
+          const dry = l.locked ? row.slice() : null;
+          this.overlay.shade(x0, x1, y, row);
+          if (dry) for (let q = 0, i = (y * w + x0) * 4 + 3; q < row.length; q += 3, i += 4) { const a = l.px[i]! / 255; for (let c = 0; c < 3; c++) row[q + c] = dry[q + c]! + (row[q + c]! - dry[q + c]!) * a; }
+        }
       }
       const up = y > 0 ? -w : 0, dn = y < h - 1 ? w : 0;
       for (let x = x0, q = 0, o = (y - area.y0) * aw * 4, i = y * w + x0; x < x1; x++, q += 3, o += 4, i++) {
