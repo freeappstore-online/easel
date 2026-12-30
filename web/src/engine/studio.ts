@@ -7,6 +7,7 @@ import { type Stroke, type StrokeSettings, startStroke } from './brushes';
 import { Doc, type Layer, type LayerInfo, type Rect, emptyRect, grow } from './doc';
 import type { PaperId } from './paper';
 import type { Sample } from './stroke';
+import { type Copy, Field, Fill, type Symmetry, Warp, copies } from './tools';
 import type { RGB } from './util';
 import { Water, type WetState } from './water';
 
@@ -21,16 +22,24 @@ export interface StudioState { w: number; h: number; paper: PaperId; relief: num
 export type LayerAct =
   | { do: 'add' } | { do: 'copy' } | { do: 'delete' } | { do: 'clear' } | { do: 'merge' }
   | { do: 'pick'; index: number } | { do: 'move'; to: number }
-  | { do: 'set'; index: number; props: Partial<Pick<LayerInfo, 'name' | 'visible' | 'opacity' | 'blend'>> };
+  | { do: 'set'; index: number; props: Partial<Pick<LayerInfo, 'name' | 'visible' | 'opacity' | 'blend' | 'locked'>> };
 export interface Frame { x: number; y: number; w: number; h: number; data: Uint8ClampedArray<ArrayBuffer> }
 
 const wetBytes = (s: WetState | null) => (s ? s.tiles.size * 32 * 32 * 20 : 0);
-const info = ({ id, name, visible, opacity, blend }: Layer): LayerInfo => ({ id, name, visible, opacity, blend });
+const info = ({ id, name, visible, opacity, blend, locked }: Layer): LayerInfo => ({ id, name, visible, opacity, blend, locked });
+/** Dries the water into a picture, keeping inside what is painted when the layer is locked. */
+function soak(water: Water, px: Uint8Array, locked: boolean, touch: (r: Rect) => void) {
+  const was = locked ? px.slice() : null;
+  water.bakeInto(px, touch);
+  if (was) for (let i = 3; i < px.length; i += 4) if (px[i]! > was[i]!) { px[i] = was[i]!; if (!was[i]) { px[i - 3] = was[i - 3]!; px[i - 2] = was[i - 2]!; px[i - 1] = was[i - 1]!; } }
+}
 
 export class Studio {
   doc: Doc; water: Water;
   private undoes: Step[] = []; private redoes: Step[] = [];
-  private strokes: Stroke[] = [];
+  private strokes: Stroke[] = []; private places: Copy[] = [];
+  /** Whether this stroke has to stay inside the paint already there. */
+  private inside = false;
   private stroke: PaintStep | null = null;
   private photo: Uint8ClampedArray | null = null;
   /** Wet areas change slowly, so they are repainted a band at a time behind the brush. */
@@ -59,7 +68,7 @@ export class Studio {
   }
 
   // Drawing ------------------------------------------------------------------
-  begin(set: Omit<StrokeSettings, 'pick'> & { photo?: boolean; mirror?: boolean }, p: Sample): boolean {
+  begin(set: Omit<StrokeSettings, 'pick'> & { photo?: boolean; symmetry?: Symmetry }, p: Sample): boolean {
     if (this.stroke) this.end();
     const d = this.doc;
     if (!d.layer.visible) return false;
@@ -71,22 +80,39 @@ export class Studio {
     const before = wet && this.water.wet ? this.water.save() : null;
     this.stroke = { kind: 'paint', layer: d.layer, tiles: new Map(), wet: before, bytes: wetBytes(before) };
     const pick = set.photo && this.photo ? (x: number, y: number) => this.photoAt(x, y) : null;
-    this.strokes = [startStroke(d, this.water, { ...set, pick })];
-    if (set.mirror) this.strokes.push(startStroke(d, this.water, { ...set, seed: set.seed + 7, pick }));
+    this.places = copies(set.symmetry ?? 'off', d.w, d.h);
+    this.inside = d.layer.locked && !wet && !/^(eraser$|tl-[^f])/.test(set.brush);
+    d.touched = emptyRect();
+    const field = /^tl-[^f]/.test(set.brush) ? new Field(d) : null;
+    this.strokes = this.places.map(({ flip }, i) => { const mine = { ...set, seed: set.seed + i * 7, pick }; return field ? new Warp(field, mine, flip) : set.brush === 'tl-fill' ? new Fill(d, mine) : startStroke(d, this.water, mine); });
     this.move([p]);
     return true;
   }
   move(ps: readonly Sample[]) {
     if (!this.stroke) return;
-    for (const p of ps) {
-      this.strokes[0]!.add(p);
-      this.strokes[1]?.add({ ...p, x: this.doc.w - p.x, lean: Math.PI - p.lean });
+    for (const p of ps) this.strokes.forEach((s, i) => s.add(this.places[i]!.at(p)));
+    this.trimEdges();
+  }
+  /** Takes away paint that fell outside what was there when the stroke began. */
+  private trimEdges() {
+    const d = this.doc, r = d.touched, s = this.stroke;
+    d.touched = emptyRect();
+    if (!this.inside || !s || !(r.x0 < r.x1)) return;
+    const { px, ht } = s.layer;
+    for (const [t, was] of s.tiles) {
+      const { x, y, w, h } = d.tileSize(t);
+      if (x >= r.x1 || y >= r.y1 || x + w <= r.x0 || y + h <= r.y0) continue;
+      for (let j = 0, q = 0; j < h; j++) for (let i = 0, o = (y + j) * d.w + x; i < w; i++, o++, q++) {
+        const a = was[q * 4 + 3]!;
+        if (!a) { px[o * 4] = was[q * 4]!; px[o * 4 + 1] = was[q * 4 + 1]!; px[o * 4 + 2] = was[q * 4 + 2]!; px[o * 4 + 3] = 0; ht[o] = was[w * h * 4 + q]!; } else if (px[o * 4 + 3]! > a) px[o * 4 + 3] = a;
+      }
     }
   }
   end() {
     const s = this.stroke;
     if (!s) return;
     for (const k of this.strokes) k.end();
+    this.trimEdges();
     this.strokes = []; this.stroke = null;
     this.push(s);
     this.change++;
@@ -159,7 +185,7 @@ export class Studio {
     d.active = at;
     const keep = d.dirty;
     d.dirty = emptyRect();
-    this.water.bakeInto(d.layer.px, (r) => { d.touch(r.x0, r.y0, r.x1, r.y1); });
+    soak(this.water, d.layer.px, d.layer.locked, (r) => { d.touch(r.x0, r.y0, r.x1, r.y1); });
     this.water.clear();
     // What you see is the same as before, so it can be repainted in bands too.
     const s = d.dirty;
@@ -181,6 +207,7 @@ export class Studio {
     if (this.stroke) this.end();
     this.change++;
     if (a.do === 'pick') { if (d.layers[a.index]) d.active = a.index; return; }
+    if (a.do === 'set' && a.props.locked !== undefined) this.settle();
     if (a.do === 'set') { const l = d.layers[a.index]; if (l) { Object.assign(l, a.props); d.dirtyAll(); } return; }
     if (a.do === 'add' && d.layers.length >= MAX_LAYERS) return;
     if (a.do === 'copy' && d.layers.length >= MAX_LAYERS) return;
@@ -191,7 +218,7 @@ export class Studio {
     const list = d.layers.slice(), top = d.layer;
     const free = () => { for (let n = 1; ; n++) if (!list.some((l) => l.name === `Layer ${n}`)) return `Layer ${n}`; };
     if (a.do === 'add') { list.splice(d.active + 1, 0, d.makeLayer(free())); d.active++; }
-    else if (a.do === 'copy') { const c = d.makeLayer(`${top.name.slice(0, 32)} copy`); c.px.set(top.px); c.ht.set(top.ht); c.opacity = top.opacity; c.blend = top.blend; list.splice(d.active + 1, 0, c); d.active++; }
+    else if (a.do === 'copy') { const c = d.makeLayer(`${top.name.slice(0, 32)} copy`); c.px.set(top.px); c.ht.set(top.ht); c.opacity = top.opacity; c.blend = top.blend; c.locked = top.locked; list.splice(d.active + 1, 0, c); d.active++; }
     else if (a.do === 'delete') { if (list.length === 1) list[0] = d.makeLayer(top.name); else { list.splice(d.active, 1); d.active = Math.max(0, d.active - 1); } }
     else if (a.do === 'clear') { list[d.active] = { ...d.makeLayer(top.name), opacity: top.opacity, blend: top.blend }; }
     else if (a.do === 'move') { list.splice(d.active, 1); list.splice(a.to, 0, top); d.active = a.to; }
@@ -263,7 +290,7 @@ export class Studio {
       if (l.id !== wetAt && have && have.rev === l.rev) return { l, about, rev: l.rev, raw: null, have: have.bytes };
       const raw = new Uint8Array(l.px.length + l.ht.length);
       raw.set(l.px); raw.set(l.ht, l.px.length);
-      if (l.id === wetAt) this.water.bakeInto(raw.subarray(0, l.px.length), () => {});
+      if (l.id === wetAt) soak(this.water, raw.subarray(0, l.px.length), l.locked, () => {});
       return { l, about, rev: l.id === wetAt ? -1 : l.rev, raw, have: null };
     });
     const parts: Uint8Array<ArrayBuffer>[] = [];
@@ -300,7 +327,7 @@ export class Studio {
       if (raw.length !== w * h * 5) throw bad;
       const made = d.makeLayer(String(l.name).slice(0, 40));
       made.px.set(raw.subarray(0, w * h * 4)); made.ht.set(raw.subarray(w * h * 4));
-      made.visible = l.visible !== false; made.opacity = Math.min(1, Math.max(0, Number(l.opacity) || 0)); made.blend = l.blend === 'multiply' ? 'multiply' : 'normal';
+      made.visible = l.visible !== false; made.opacity = Math.min(1, Math.max(0, Number(l.opacity) || 0)); made.blend = l.blend === 'multiply' ? 'multiply' : 'normal'; made.locked = l.locked === true;
       s.packed.set(made, { rev: 0, bytes: part });
       d.layers.push(made);
     }

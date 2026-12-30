@@ -4,9 +4,10 @@ import type { PaperId } from './paper';
 import { preview } from './preview';
 import type { Sample } from './stroke';
 import { type LayerAct, Studio, type StudioState } from './studio';
+import type { Symmetry } from './tools';
 import type { RGB } from './util';
 
-export type StrokeStart = Omit<StrokeSettings, 'pick'> & { photo?: boolean; mirror?: boolean };
+export type StrokeStart = Omit<StrokeSettings, 'pick'> & { photo?: boolean; symmetry?: Symmetry };
 export type Ask =
   | { t: 'new'; w: number; h: number; paper: PaperId }
   | { t: 'open'; file: ArrayBuffer }
