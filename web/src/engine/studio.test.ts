@@ -113,7 +113,7 @@ describe('what the hand does', () => {
     expect(look(s).equals(was)).toBe(true);
     s.undo(); expect(s.state().canUndo).toBe(false);
   });
-  it('mirror paints both sides', () => { const s = make(), blank = look(s); s.begin(set('in-fine', { mirror: true }), at(20, 100)); s.move([at(60, 100), at(80, 100)]); s.end(); const px = look(s), q = (100 * 300 + 300 - 60) * 4; expect(px[q]).not.toBe(blank[q]); });
+  it('mirror paints both sides', () => { const s = make(), blank = look(s); s.begin(set('in-fine', { symmetry: 'mirror' }), at(20, 100)); s.move([at(60, 100), at(80, 100)]); s.end(); const px = look(s), q = (100 * 300 + 300 - 60) * 4; expect(px[q]).not.toBe(blank[q]); });
   it('takes colours from a photo', () => {
     const s = make(), px = new Uint8ClampedArray(300 * 200 * 4); for (let i = 0; i < px.length; i += 4) { px[i] = 230; px[i + 1] = 20; px[i + 2] = 20; px[i + 3] = 255; }
     s.setPhoto(px); draw(s, 'oil-flat', 100, { photo: true }); const c = s.doc.colorAt(150, 100); expect(c[0]).toBeGreaterThan(170); expect(c[2]).toBeLessThan(90);
