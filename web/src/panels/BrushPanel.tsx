@@ -8,7 +8,7 @@ function Row({ b, on, pick }: { b: BrushDef; on: boolean; pick: () => void }) {
   return (
     <button type="button" aria-pressed={on} onClick={pick} title={b.hint} className={`flex h-11 w-full cursor-pointer items-center gap-2.5 rounded-xl border-2 p-1 pr-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-accent ${on ? 'border-accent bg-accent-soft' : 'border-transparent hover:bg-paper-deep'}`}>
       {src ? <img src={src} alt="" className="h-full w-24 shrink-0 rounded-md object-cover" /> : <span className="h-full w-24 shrink-0 rounded-md bg-paper-deep" />}
-      <span className="min-w-0 truncate text-sm font-semibold">{b.name}</span>
+      <span className="min-w-0 text-sm leading-tight font-semibold">{b.name}</span>
     </button>
   );
 }
