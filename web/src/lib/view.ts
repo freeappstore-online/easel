@@ -38,5 +38,19 @@ export class Hand {
     return this.p;
   }
 }
+/** Follows a shaky hand a little behind, which smooths it. Slow or fast, it lags by the same time. */
+export class Steady {
+  private x = 0; private y = 0; private t = 0;
+  constructor(private readonly by: number) {}
+  start(x: number, y: number, t: number) { this.x = x; this.y = y; this.t = t; }
+  next(x: number, y: number, t: number): { x: number; y: number } {
+    if (this.by <= 0) return { x, y };
+    const dt = Math.max(0, t - this.t), k = 1 - Math.exp(-dt / (12 + 210 * this.by * this.by));
+    this.t = Math.max(t, this.t); this.x += (x - this.x) * k; this.y += (y - this.y) * k;
+    return { x: this.x, y: this.y };
+  }
+  /** How far behind it is. */
+  behind(x: number, y: number) { return this.by <= 0 ? 0 : Math.hypot(x - this.x, y - this.y); }
+}
 /** Pens rarely reach full pressure, so ease the curve a little. */
 export const penPressure = (p: number) => clamp(Math.pow(p, 0.8) * 1.08, 0.02, 1);
