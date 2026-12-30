@@ -38,11 +38,12 @@ function Film() {
     return () => { live = false; job.current.abort(); };
   }, []);
   const file = fileName(`${name} time-lapse`, video?.type.includes('mp4') ? 'mp4' : 'webm');
+  const far = Math.min(1, at / Math.max(1, shots.length - 1));
   if (!enough) return <p className="text-sm text-muted">Paint a few strokes first. Easel takes a small picture after each one, and plays them here.</p>;
   return (
     <div className="grid gap-2.5">
       <canvas ref={canvas} role="img" aria-label={`${name} being painted`} className="mx-auto max-h-[50vh] max-w-full rounded-xl border border-line bg-stage" />
-      <progress aria-label="How far through" className="h-1.5 w-full accent-accent" max={Math.max(1, shots.length - 1)} value={at} />
+      <div role="progressbar" aria-label="How far through" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(far * 100)} className="h-1.5 w-full overflow-hidden rounded-full bg-paper-deep"><div className="h-full rounded-full bg-accent" style={{ width: `${far * 100}%` }} /></div>
       <div className={kind ? 'grid grid-cols-2 gap-1.5' : 'grid grid-cols-1'}>
         <Button icon="play" disabled={state === 'record' || !shots.length} onClick={() => void run(shots, 'play')}>{state === 'play' ? 'Start again' : 'Play'}</Button>
         {kind && !video && <Button icon="save" main disabled={state === 'record' || !shots.length} onClick={() => void run(shots, 'record')}>{state === 'record' ? 'Making video…' : 'Make a video'}</Button>}
