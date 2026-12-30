@@ -1,6 +1,7 @@
 import { useToast } from '@freeappstore/sdk/ui';
 import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { MEDIA, brushOf } from '../engine/brushes';
+import { SYMMETRIES } from '../engine/tools';
 import { nameOf, toHex } from '../lib/palettes';
 import { useSample } from '../lib/samples';
 import { session } from '../lib/session';
@@ -9,17 +10,19 @@ import { active, adjust, handling, pickColor, setTools, start, useStore } from '
 import { BrushPanel } from '../panels/BrushPanel';
 import { ColorPanel } from '../panels/ColorPanel';
 import { DrawingRow } from '../panels/Drawings';
+import { FilmDialog } from '../panels/Film';
 import { LayerPanel } from '../panels/LayerPanel';
 import { PagePanel } from '../panels/PagePanel';
+import { ToolPanel } from '../panels/ToolPanel';
 import { Button, Icon, IconButton, Slider, pct, useLayout } from '../ui';
 
-type Panel = 'brush' | 'color' | 'layers' | 'page';
-const TITLES: Record<Panel, string> = { brush: 'Styles and brushes', color: 'Colour', layers: 'Layers', page: 'Page and picture' };
+type Panel = 'brush' | 'color' | 'tools' | 'layers' | 'page';
+const TITLES: Record<Panel, string> = { brush: 'Styles and brushes', color: 'Colour', tools: 'Tools', layers: 'Layers', page: 'Page and picture' };
 export const useEngine = () => useSyncExternalStore(session().subscribe, () => session().state);
 
 export function Paint() {
   const s = useStore(), { tools } = s, engine = useEngine(), layout = useLayout(), toast = useToast();
-  const [panel, setPanel] = useState<Panel | null>(null), [picking, setPicking] = useState(false), [side, setSide] = useState<'color' | 'layers'>('color');
+  const [panel, setPanel] = useState<Panel | null>(null), [picking, setPicking] = useState(false), [film, setFilm] = useState(false), [side, setSide] = useState<'color' | 'layers'>('color');
   const el = useRef<HTMLDivElement>(null), page = useRef<HTMLDivElement>(null), ring = useRef<HTMLDivElement>(null), stage = useRef<Stage | null>(null), pop = useRef<HTMLDivElement>(null);
   const live = useRef({ picking, toast }); live.current = { picking, toast };
   const ready = s.status === 'ready' && engine !== null, wide = layout.kind === 'wide', onSide = layout.kind === 'side';
@@ -51,7 +54,7 @@ export function Paint() {
       if (mod && k === 'y') { e.preventDefault(); session().tell({ t: 'redo' }); return; }
       if (mod || e.altKey) return;
       if (k === 'escape') { setPanel(null); setPicking(false); } else if (k === '[' || k === ']') resize(k === ']' ? 1.15 : 1 / 1.15);
-      else if (k === 'e') setTools({ erasing: true }); else if (k === 'b') setTools({ erasing: false }); else if (k === 'i') setPicking(true);
+      else if (k === 'e') setTools({ tool: 'eraser' }); else if (k === 'b') setTools({ tool: '' }); else if (k === 'i') setPicking(true);
       else if (k === '0') stage.current?.fit();
       else if (k === ' ' && !(e.target instanceof HTMLElement && e.target.closest('button,a,input'))) { e.preventDefault(); stage.current?.hold(true); }
     };
@@ -70,18 +73,21 @@ export function Paint() {
   // Size runs on a curve, so small brushes get as much room on the slider as big ones.
   const span = Math.log(brush.max / brush.min);
   const sliders = <>
-    <Slider wide={wide || onSide} label="Size" value={Math.log(hand.size / brush.min) / span} step={0.005} show={`${Math.round(hand.size)}`} onChange={(v) => { adjust({ size: brush.min * Math.exp(v * span) }); stage.current?.flash(); }} />
+    <Slider wide={wide || onSide} label={brush.sizeName ?? 'Size'} value={Math.log(hand.size / brush.min) / span} step={0.005} show={`${Math.round(hand.size)}`} onChange={(v) => { adjust({ size: brush.min * Math.exp(v * span) }); stage.current?.flash(); }} />
     <Slider wide={wide || onSide} label={brush.flowName} value={hand.flow} show={pct(hand.flow)} onChange={(flow) => adjust({ flow })} />
   </>;
   const open = (p: Panel) => setPanel((o) => (o === p ? null : p));
   const swatch = <span className="size-7 rounded-full border-2 border-paper shadow-sm ring-1 ring-line-strong" style={{ background: tools.color }} />;
+  const helper = tools.tool.startsWith('tl-') ? brush.name : '';
   const small = <>
-    <IconButton icon="eraser" label={tools.erasing ? 'Back to the brush' : 'Eraser'} on={tools.erasing} onClick={() => setTools({ erasing: !tools.erasing })} />
-    <IconButton icon="drop" label="Pick a colour from the painting" on={picking} onClick={() => setPicking(!picking)} />
+    <IconButton icon="eraser" label={tools.tool === 'eraser' ? 'Back to the brush' : 'Eraser'} on={tools.tool === 'eraser'} onClick={() => setTools({ tool: tools.tool === 'eraser' ? '' : 'eraser' })} />
+    <span className="contents max-[379px]:hidden"><IconButton icon="drop" label="Pick a colour from the painting" on={picking} onClick={() => setPicking(!picking)} /></span>
+    <IconButton icon="tools" label={helper ? `Tools: ${helper}` : 'Tools'} aria-expanded={panel === 'tools'} on={panel === 'tools' || !!helper} onClick={() => open('tools')} />
   </>;
   const content = engine && panel && (
     panel === 'brush' ? <BrushPanel side={onSide} done={() => setPanel(null)} /> : panel === 'color' ? <ColorPanel side={onSide} />
-      : panel === 'layers' ? <LayerPanel side={onSide} state={engine} /> : <PagePanel side={onSide} state={engine} fit={() => stage.current?.fit()} done={() => setPanel(null)} />);
+      : panel === 'tools' ? <ToolPanel side={onSide} pick={() => { setPanel(null); setPicking(true); }} done={() => setPanel(null)} />
+      : panel === 'layers' ? <LayerPanel side={onSide} state={engine} /> : <PagePanel side={onSide} state={engine} fit={() => stage.current?.fit()} watch={() => { setPanel(null); setFilm(true); }} done={() => setPanel(null)} />);
   const popover = content && (
     <div ref={pop} tabIndex={-1} role="dialog" aria-label={TITLES[panel!]} className={`absolute z-20 rounded-2xl border border-line bg-popover p-2.5 shadow-lg outline-none ${wide ? 'bottom-2 left-2 w-72' : onSide ? 'right-1 top-1 w-[min(27rem,calc(100%-0.5rem))]' : 'inset-x-1.5 bottom-1.5 mx-auto max-w-md'}`}>{content}</div>
   );
@@ -94,7 +100,7 @@ export function Paint() {
           <aside aria-label="Brushes" className="flex w-60 shrink-0 flex-col gap-2 overflow-y-auto border-r border-line bg-panel p-2.5">
             <BrushPanel />
             <div className="mt-auto grid grid-cols-1 gap-1 border-t border-line pt-2">{sliders}
-              <div className="flex justify-between">{small}<IconButton icon="mirror" label="Mirror" on={tools.mirror} onClick={() => setTools({ mirror: !tools.mirror })} /><IconButton icon="more" label={TITLES.page} on={panel === 'page'} onClick={() => open('page')} /></div>
+              <div className="flex justify-between">{small}<IconButton icon="more" label={TITLES.page} on={panel === 'page'} onClick={() => open('page')} /></div>
             </div>
           </aside>
         )}
@@ -104,6 +110,7 @@ export function Paint() {
             <div ref={el} data-stage="" className={`absolute inset-0 touch-none select-none overflow-hidden ${picking ? 'cursor-crosshair' : 'cursor-none'}`}>
               <div ref={page} className="absolute left-0 top-0 origin-top-left shadow-lg [&>canvas]:block [&>canvas]:max-w-none">
                 {s.photo && <img src={s.photo.url} alt="" draggable={false} className="pointer-events-none absolute inset-0 size-full max-w-none" style={{ opacity: s.photo.opacity }} />}
+                {engine && tools.symmetry !== 'off' && <Guides w={engine.w} h={engine.h} id={tools.symmetry} />}
               </div>
               <div ref={ring} className={`pointer-events-none absolute left-0 top-0 rounded-full border border-white opacity-0 mix-blend-difference ${picking ? 'hidden' : ''}`} />
             </div>
@@ -111,7 +118,9 @@ export function Paint() {
             {picking && <Pill>Tap the painting to pick a colour</Pill>}
             {!picking && ready && !panel && engine.change === 0 && s.cards.length === 0 && <Pill>Paint anywhere. Pinch to zoom, two fingers tap to undo.</Pill>}
             {s.storage !== 'ok' && <Pill bad>{s.storage === 'full' ? 'This device is full, so this painting is not being kept. Save it as a picture.' : 'This browser is not keeping paintings. Save yours as a picture before you leave.'}</Pill>}
+            {!picking && helper && engine && !panel && <Pill>{brush.hint}</Pill>}
             {popover}
+            <FilmDialog open={film} close={() => setFilm(false)} />
           </div>
         </div>
         {wide && engine && (
@@ -125,7 +134,7 @@ export function Paint() {
           <div role="toolbar" aria-label="Painting tools" className={`shrink-0 bg-panel ${onSide ? 'flex w-28 flex-col justify-center gap-1 border-l border-line px-2.5' : 'border-t border-line px-2 pb-1'}`}>
             <div className={onSide ? 'order-2 grid grid-cols-1' : 'mx-auto flex max-w-2xl gap-3'}>{sliders}</div>
             <div className={onSide ? 'grid grid-cols-2 gap-1' : 'mx-auto flex max-w-2xl items-center justify-between gap-1'}>
-              <button type="button" aria-label={`Style and brush: ${MEDIA.find((m) => m.id === brushOf(tools.brush).medium)!.name}, ${brushOf(tools.brush).name}`} aria-expanded={panel === 'brush'} onClick={() => open('brush')} className={`flex h-11 min-w-0 cursor-pointer items-center gap-2 rounded-xl border-2 p-0.5 outline-none focus-visible:ring-2 focus-visible:ring-accent ${onSide ? 'col-span-2' : 'max-w-56 flex-1'} ${panel === 'brush' ? 'border-accent' : tools.erasing ? 'border-line' : 'border-line-strong'}`}>
+              <button type="button" aria-label={`Style and brush: ${MEDIA.find((m) => m.id === brushOf(tools.brush).medium)!.name}, ${brushOf(tools.brush).name}`} aria-expanded={panel === 'brush'} onClick={() => open('brush')} className={`flex h-11 min-w-0 cursor-pointer items-center gap-2 rounded-xl border-2 p-0.5 outline-none focus-visible:ring-2 focus-visible:ring-accent ${onSide ? 'col-span-2' : 'max-w-56 flex-1'} ${panel === 'brush' ? 'border-accent' : tools.tool ? 'border-line' : 'border-line-strong'}`}>
                 {sample ? <img src={sample} alt="" className={`h-full min-w-0 rounded-lg object-cover ${onSide ? 'w-full' : 'w-full sm:w-24'}`} /> : <Icon name="brush" />}
                 {!onSide && <span className="hidden truncate pr-1 text-sm font-semibold sm:block">{brushOf(tools.brush).name}</span>}
               </button>
@@ -138,6 +147,15 @@ export function Paint() {
         )}
       </div>
     </div>
+  );
+}
+/** Where the page is folded while the hand is drawing in several places. */
+function Guides({ w, h, id }: { w: number; h: number; id: string }) {
+  const { turns, mirror } = SYMMETRIES.find((s) => s.id === id)!, r = Math.hypot(w, h), n = mirror ? turns * 2 : turns;
+  return (
+    <svg aria-hidden="true" viewBox={`0 0 ${w} ${h}`} className="pointer-events-none absolute inset-0 size-full opacity-50 mix-blend-difference">
+      {Array.from({ length: n }, (_, i) => { const a = -Math.PI / 2 + (i / n) * Math.PI * 2; return <line key={i} x1={w / 2} y1={h / 2} x2={w / 2 + Math.cos(a) * r} y2={h / 2 + Math.sin(a) * r} stroke="white" strokeWidth={1} strokeDasharray="5 6" vectorEffect="non-scaling-stroke" />; })}
+      </svg>
   );
 }
 const Pill = ({ children, bad }: { children: ReactNode; bad?: boolean }) => <p role="status" className={`pointer-events-none absolute inset-x-3 top-3 z-10 mx-auto w-fit max-w-md rounded-2xl px-3.5 py-2 text-center text-sm font-semibold shadow-lg ${bad ? 'bg-danger text-paper' : 'bg-popover text-ink'}`}>{children}</p>;

@@ -3,12 +3,21 @@ import { deleteRecord, getPreference, getRecord, type LocalStore, openStore, set
 import { useSyncExternalStore } from 'react';
 import { BRUSHES, MEDIA, type MediumId, brushOf } from '../engine/brushes';
 import type { PaperId } from '../engine/paper';
-import { isHex } from './palettes';
+import { SYMMETRIES, type Symmetry } from '../engine/tools';
+import { filmChange, filmCopy, filmDrop, filmKeep, filmOpen, filmRename } from './film';
+import { isHex, toHsv } from './palettes';
 import { session } from './session';
 
 export interface Card { id: string; name: string; at: number; w: number; h: number; rev: number; thumb: string }
 export interface Tools {
-  brush: string; color: string; recent: string[]; erasing: boolean; mirror: boolean;
+  brush: string; color: string; recent: string[];
+  /** Held in place of the brush: the eraser, the fill or something that moves paint. Empty for the brush. */
+  tool: string;
+  symmetry: Symmetry;
+  /** Whether holding still at the end of a line tidies it into a clean shape. */
+  shapes: boolean;
+  /** How much a shaky hand is smoothed, 0 to 1. */
+  steady: number;
   /** Size and second slider for each brush, as left. */
   set: Record<string, { size: number; flow: number }>;
   /** The brush last used in each style. */
@@ -26,8 +35,13 @@ export interface Shared {
 }
 
 const NS = 'easel';
-const first: Tools = { brush: 'vg-flow', color: '#2a5db0', recent: [], erasing: false, mirror: false, set: {}, last: {} };
+const first: Tools = { brush: 'vg-flow', color: '#2a5db0', recent: [], tool: '', symmetry: 'off', shapes: false, steady: 0, set: {}, last: {} };
 const isTools = (v: unknown): v is Tools => { const t = v as Tools; return typeof t === 'object' && t !== null && BRUSHES.some((b) => b.id === t.brush) && isHex(t.color) && Array.isArray(t.recent) && typeof t.set === 'object' && typeof t.last === 'object'; };
+/** What was left from last time, whichever version of the app left it. */
+export function restore(v: Tools): Tools {
+  const { brush, color, recent, set, last } = v, steady = Number(v.steady);
+  return { ...first, brush, color, recent, set, last, symmetry: SYMMETRIES.some((s) => s.id === v.symmetry) ? v.symmetry : 'off', shapes: v.shapes === true, steady: steady > 0 && steady <= 1 ? steady : 0 };
+}
 const isIds = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === 'string');
 const DESK = 12;
 const isCards = (v: unknown): v is Card[] => Array.isArray(v) && v.every((c) => typeof c?.id === 'string' && typeof c.name === 'string');
@@ -39,7 +53,7 @@ export const useStore = () => useSyncExternalStore((f) => { ears.add(f); return 
 export const store = () => state;
 
 // Tools ----------------------------------------------------------------------
-export const active = (t: Tools) => (t.erasing ? 'eraser' : t.brush);
+export const active = (t: Tools) => t.tool || t.brush;
 export function handling(t: Tools, id = active(t)) {
   const b = brushOf(id), s = t.set[id];
   return { size: Math.min(b.max, Math.max(b.min, s?.size ?? b.size)), flow: Math.min(1, Math.max(0, s?.flow ?? b.flow)) };
@@ -52,7 +66,9 @@ export function setTools(p: Partial<Tools>) {
 }
 export function pickBrush(id: string) {
   const b = brushOf(id), was = brushOf(state.tools.brush).medium;
-  setTools({ brush: id, erasing: false, last: { ...state.tools.last, [b.medium]: id } });
+  // Gold leaf in blue looks like a mistake, so a metal starts out as itself.
+  const metal = MEDIA.find((m) => m.id === b.medium)!.color, hsv = toHsv(state.tools.color);
+  setTools({ brush: id, tool: '', last: { ...state.tools.last, [b.medium]: id }, ...(metal && was !== b.medium && !(hsv.h > 25 && hsv.h < 60 && hsv.s > 0.35) ? { color: metal } : {}) });
   // A blank page changes to the surface the new style is usually made on.
   const s = session().state;
   if (was !== b.medium && s && !s.canUndo && !s.canRedo && s.change === 0) session().tell({ t: 'paper', id: paperFor(b.medium) });
@@ -62,7 +78,7 @@ export function adjust(p: Partial<{ size: number; flow: number }>) {
   const t = state.tools, id = active(t);
   setTools({ set: { ...t.set, [id]: { ...handling(t), ...p } } });
 }
-export const pickColor = (color: string) => setTools({ color, erasing: false });
+export const pickColor = (color: string) => setTools({ color, tool: state.tools.tool === 'tl-fill' ? 'tl-fill' : '' });
 /** Remembers a colour once it has been painted with. */
 export function used(color: string) {
   const r = state.tools.recent;
@@ -87,15 +103,16 @@ export async function start() {
   if (started) return;
   started = true;
   const tools = getPreference(NS, 'tools', isTools);
-  if (tools.ok && tools.value) put({ tools: { ...first, ...tools.value, erasing: false } });
+  if (tools.ok && tools.value) put({ tools: restore(tools.value) });
   const s = session();
   s.subscribe(() => {
     if (s.broken) { put({ status: 'broken' }); return; }
+    filmChange(s.state?.change ?? 0);
     const dirty = (s.state?.change ?? 0) > savedAt;
     if (dirty !== state.dirty) put({ dirty });
     if (dirty) { clearTimeout(timer); timer = setTimeout(() => { void save(); }, 2500); }
   });
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') void save(); });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') void save().then(() => (db && inGallery() ? filmKeep(db, true) : undefined)); });
   window.addEventListener('pagehide', () => { void save(); });
   const o = await openStore({ namespace: NS, version: 1 });
   if (o.ok) {
@@ -113,6 +130,8 @@ export async function start() {
     put({ status: 'ready' });
   } catch { put({ status: 'broken' }); }
 }
+/** Whether the drawing on the easel is in the gallery. A film is only kept beside a painting. */
+const inGallery = () => state.cards.some((c) => c.id === state.id);
 function begin(id: string, name: string, at: number, change = 0) {
   clearTimeout(timer);
   savedAt = change; rev = at;
@@ -121,6 +140,7 @@ function begin(id: string, name: string, at: number, change = 0) {
   const desk = state.desk.filter((d) => d === id || state.cards.some((c) => c.id === d));
   const dirty = change < (session().state?.change ?? 0) && at > 0;
   put({ id, name, dirty });
+  filmOpen(db, id, session().state?.change ?? 0);
   if (dirty) timer = setTimeout(() => { void save(); }, 2500);
   seat(desk.includes(id) ? desk : [...desk, id]);
 }
@@ -143,6 +163,7 @@ async function leave(lose: boolean) {
   await save();
   // A stroke may have landed while that was being written.
   if ((s.state?.change ?? 0) > savedAt) await save();
+  if (db && savedAt !== Infinity && inGallery()) await filmKeep(db, true);
   if ((s.state?.change ?? 0) > savedAt && savedAt !== Infinity) { if (!lose) throw new Unkept(); return; }
   if (db && state.id && savedAt !== Infinity && state.cards.some((c) => c.id === state.id)) { const key = spot(state.id, rev); await s.ask<'park'>({ t: 'park', key }); aside.set(key, savedAt); }
 }
@@ -214,6 +235,8 @@ async function write() {
     rev = cards[0]!.rev; savedAt = file.change;
     setPreference(NS, 'open', id);
     const was = state.id;
+    if (id !== was) filmRename(id);
+    void filmKeep(db!, false);
     put({ saving: false, storage: 'ok', cards, id, name, dirty: (s.state?.change ?? 0) > savedAt });
     seat(state.desk.map((d) => (d === was ? id : d)));
   } catch { put({ saving: false, storage: 'off' }); }
@@ -241,14 +264,14 @@ export async function duplicate(id: string): Promise<boolean> {
   const copy: Card = { ...old, id: fresh(), name: `${old.name} copy`, at: Date.now(), rev: 1 }, data = file.value;
   let cards = state.cards;
   const r = await withTransaction(db, 'readwrite', async (tx) => { cards = [copy, ...(((await tx.get('cards')) as Card[] | undefined) ?? [])]; await tx.put(`painting-${copy.id}`, data); await tx.put('cards', cards); });
-  if (r.ok) { put({ cards }); const at = state.desk.indexOf(id); seat([...state.desk.slice(0, at + 1), copy.id, ...state.desk.slice(at + 1)]); }
+  if (r.ok) { if (id === state.id) await filmKeep(db, true); await filmCopy(db, id, copy.id); put({ cards }); const at = state.desk.indexOf(id); seat([...state.desk.slice(0, at + 1), copy.id, ...state.desk.slice(at + 1)]); }
   return r.ok;
 }
 export async function remove(id: string): Promise<boolean> {
   if (!db) return false;
   if (id === state.id) { savedAt = Infinity; clearTimeout(timer); await busy; }
   const ok = await change((l) => l.filter((c) => c.id !== id));
-  if (ok) { await deleteRecord(db, `painting-${id}`); if (id !== state.id) seat(state.desk.filter((d) => d !== id)); }
+  if (ok) { await deleteRecord(db, `painting-${id}`); await filmDrop(db, id); if (id !== state.id) seat(state.desk.filter((d) => d !== id)); }
   if (id === state.id) await blank(pageSize('screen'), paperFor(brushOf(state.tools.brush).medium));
   return ok;
 }

@@ -1,3 +1,4 @@
+import { useToast } from '@freeappstore/sdk/ui';
 import { MAX_LAYERS } from '../engine/limits';
 import type { LayerAct, StudioState } from '../engine/studio';
 import { session } from '../lib/session';
@@ -5,7 +6,7 @@ import { IconButton, Slider, pct } from '../ui';
 
 const act = (a: LayerAct) => session().tell({ t: 'act', act: a });
 export function LayerPanel({ state, side }: { state: StudioState; side?: boolean }) {
-  const { layers, active } = state, now = layers[active]!, full = layers.length >= MAX_LAYERS;
+  const toast = useToast(), { layers, active } = state, now = layers[active]!, full = layers.length >= MAX_LAYERS;
   // Merging keeps only what can be seen, so a hidden layer would be lost.
   const hidden = active > 0 && !(now.visible && layers[active - 1]!.visible);
   const top = layers.map((l, i) => ({ l, i })).reverse();
@@ -16,6 +17,7 @@ export function LayerPanel({ state, side }: { state: StudioState; side?: boolean
           <li key={l.id} className={`flex min-w-0 items-center rounded-xl ${i === active ? 'bg-accent-soft' : ''}`}>
             <IconButton icon={l.visible ? 'eye' : 'hidden'} label={`${l.visible ? 'Hide' : 'Show'} ${l.name}`} onClick={() => act({ do: 'set', index: i, props: { visible: !l.visible } })} />
             <button type="button" aria-pressed={i === active} onClick={() => act({ do: 'pick', index: i })} className={`h-11 min-w-0 flex-1 cursor-pointer truncate rounded-xl pr-2 text-left text-sm font-semibold outline-none focus-visible:ring-2 focus-visible:ring-accent ${l.visible ? '' : 'text-muted'}`}>{l.name}</button>
+            {i === active && <IconButton icon={l.locked ? 'lock' : 'unlock'} on={l.locked} label={l.locked ? 'Let paint go anywhere on this layer' : 'Keep new paint inside what is already painted'} onClick={() => { act({ do: 'set', index: i, props: { locked: !l.locked } }); if (!l.locked) toast.show('New paint now stays inside what is on this layer.', { variant: 'info' }); }} />}
           </li>
         ))}
       </ul>

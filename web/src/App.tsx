@@ -35,4 +35,4 @@ function Undo() {
   const s = useEngine();
   return <><IconButton icon="undo" label="Undo" disabled={!s?.canUndo} onClick={() => session().tell({ t: 'undo' })} /><IconButton icon="redo" label="Redo" disabled={!s?.canRedo} onClick={() => session().tell({ t: 'redo' })} /></>;
 }
-const ABOUT = <>Easel is a free painting app where every style behaves like the real thing: Van Gogh, oil, watercolour, pencil, impressionist, charcoal, pastel and ink. Paintings stay on your device. Keys: B brush, E eraser, I pick a colour, [ and ] size, 0 fit the page, hold Space to move it. More free apps at <a className="underline" href="https://freeappstore.online">freeappstore.online</a>.</>;
+const ABOUT = <>Easel is a free painting app where every style behaves like the real thing: Van Gogh, oil, watercolour, impressionist, spray paint, neon, pencil, charcoal, pastel, ink, engraving, pop art, mosaic, woodblock, gold leaf and embroidery. Paintings stay on your device. Keys: B brush, E eraser, I pick a colour, [ and ] size, 0 fit the page, hold Space to move it. More free apps at <a className="underline" href="https://freeappstore.online">freeappstore.online</a>.</>;

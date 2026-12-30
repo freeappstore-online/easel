@@ -3,8 +3,9 @@ import type { Sample } from '../engine/stroke';
 import type { StrokeStart } from '../engine/engine.worker';
 import { toRgb } from './palettes';
 import { session } from './session';
+import { type Pt, even, lengthOf, recognise } from './shapes';
 import { active, handling, store, used } from './store';
-import { Hand, type View, fit, keep, penPressure, tiltOf, zoomAt } from './view';
+import { Hand, Steady, type View, fit, keep, penPressure, tiltOf, zoomAt } from './view';
 
 export interface Hooks {
   /** The painting's frame, moved by its transform. */
@@ -27,6 +28,9 @@ export class Stage {
   private space = false; private fitted = true; private size = '';
   private hover: { x: number; y: number } | null = null;
   private ringTimer: ReturnType<typeof setTimeout> | undefined;
+  // The stroke being drawn: how it began, the way the hand went, and where it last moved.
+  private begun: StrokeStart | null = null; private steady = new Steady(0); private last: Sample | null = null; private raw: Pt = { x: 0, y: 0 };
+  private trail: (Pt & { p: number })[] = []; private rest = { x: 0, y: 0, t: 0 }; private told = 0; private tidied = false; private holds = false; private tick: ReturnType<typeof setInterval> | undefined;
   private off = new AbortController();
   private watch: ResizeObserver;
 
@@ -43,7 +47,7 @@ export class Stage {
     this.watch.observe(el);
     this.resize();
   }
-  stop() { if (this.mode === 'draw') session().tell({ t: 'end' }); this.off.abort(); this.watch.disconnect(); clearTimeout(this.ringTimer); }
+  stop() { clearInterval(this.tick); if (this.mode === 'draw') session().tell({ t: 'end' }); this.off.abort(); this.watch.disconnect(); clearTimeout(this.ringTimer); }
 
   // View ---------------------------------------------------------------------
   private get paper() { const s = session().state; return { w: s?.w ?? 1, h: s?.h ?? 1 }; }
@@ -87,7 +91,7 @@ export class Stage {
     if (this.mode === 'draw' && e.pointerType === 'touch') {
       // A second finger just after the first means a pinch, not a stroke. A resting palm is ignored.
       if (!this.fingers.size || (this.far > 14 && e.timeStamp - this.from.t > 260)) return;
-      session().tell({ t: 'cancel' });
+      session().tell({ t: 'cancel' }); clearInterval(this.tick);
       this.mode = 'idle';
     } else if (this.mode === 'draw') return;
     this.box = this.el.getBoundingClientRect();
@@ -106,9 +110,16 @@ export class Stage {
     if (!s) return;
     if (!s.layers[s.active]!.visible) { this.hooks.blocked(); return; }
     this.mode = 'draw'; this.drawer = e.pointerId;
-    const set: StrokeStart = { brush: active(t), color: toRgb(t.color), seed: Math.floor(Math.random() * 1e9), mirror: t.mirror, photo: !!photo?.use, ...handling(t) };
-    session().tell({ t: 'begin', set, p: this.sample(e, true) });
-    if (!t.erasing) used(t.color);
+    const set: StrokeStart = { brush: active(t), color: toRgb(t.color), seed: Math.floor(Math.random() * 1e9), symmetry: t.symmetry, photo: !!photo?.use, ...handling(t) };
+    const p = this.sample(e, true), tidy = t.shapes && (!t.tool || t.tool === 'eraser');
+    session().tell({ t: 'begin', set, p });
+    this.begun = set; this.last = p; this.raw = { x: p.x, y: p.y }; this.tidied = false; this.told = performance.now();
+    this.steady = new Steady(t.tool.startsWith('tl-') ? 0 : t.steady); this.steady.start(p.x, p.y, e.timeStamp);
+    this.trail = [{ x: p.x, y: p.y, p: p.p }]; this.rest = { x: e.clientX, y: e.clientY, t: performance.now() };
+    this.holds = /^tl-(twirl|swell|pinch)$/.test(t.tool);
+    clearInterval(this.tick);
+    if (this.holds || tidy || t.steady > 0) this.tick = setInterval(() => this.wait(tidy), 33);
+    if (!t.tool || t.tool === 'tl-fill') used(t.color);
     this.hooks.started();
   };
   private move = (e: PointerEvent) => {
@@ -116,7 +127,11 @@ export class Stage {
     this.far = Math.max(this.far, Math.hypot(e.clientX - this.from.x, e.clientY - this.from.y));
     if (this.mode === 'draw' && e.pointerId === this.drawer) {
       const all = e.getCoalescedEvents?.() ?? [];
-      session().tell({ t: 'move', ps: (all.length ? all : [e]).map((c) => this.sample(c, false)) });
+      if (this.tidied) return;
+      // These work at a steady rate for as long as they are held, so only the timer sends.
+      if (this.holds) { this.last = this.sample(e, false); return; }
+      if (Math.hypot(e.clientX - this.rest.x, e.clientY - this.rest.y) > 5) this.rest = { x: e.clientX, y: e.clientY, t: performance.now() };
+      this.tell((all.length ? all : [e]).map((c) => { const p = this.sample(c, false); this.raw = { x: p.x, y: p.y }; this.trail.push({ x: p.x, y: p.y, p: p.p }); return { ...p, ...this.steady.next(p.x, p.y, c.timeStamp) }; }));
       return;
     }
     if (this.mode === 'pick' && e.pointerId === this.drawer) { const p = this.to(e.clientX, e.clientY); this.hooks.picked(p.x, p.y); return; }
@@ -134,10 +149,34 @@ export class Stage {
     }
     f.x = e.clientX; f.y = e.clientY;
   };
+  private tell(ps: Sample[]) { this.last = ps[ps.length - 1]!; this.told = performance.now(); session().tell({ t: 'move', ps }); }
+  /** What goes on while the hand is down but still: tools keep working, a smoothed line catches up, a shape is tidied. */
+  private wait(tidy: boolean) {
+    const now = performance.now(), last = this.last;
+    if (this.mode !== 'draw' || !last || this.tidied) return;
+    if (this.holds) { this.tell([last]); return; }
+    if (tidy && now - this.rest.t > 600 && lengthOf(this.trail) * this.view.k > 60) { this.rest.t = Infinity; if (this.tidy(last)) return; }
+    if (now - this.told > 30 && this.steady.behind(this.raw.x, this.raw.y) > 0.5) this.tell([{ ...last, ...this.steady.next(this.raw.x, this.raw.y, now) }]);
+  }
+  /** Draws the stroke again as the clean shape it was meant to be. */
+  private tidy(last: Sample): boolean {
+    const k = this.view.k, found = recognise(this.trail.map((q) => ({ x: q.x * k, y: q.y * k })));
+    if (!found) return false;
+    const p = this.trail.reduce((s, q) => s + q.p, 0) / this.trail.length, ps = even(found.pts.map((q) => ({ x: q.x / k, y: q.y / k })), 5).map((q) => ({ ...last, ...q, p }));
+    session().tell({ t: 'cancel' }); session().tell({ t: 'begin', set: this.begun!, p: ps[0]! }); session().tell({ t: 'move', ps: ps.slice(1) });
+    this.tidied = true;
+    navigator.vibrate?.(12);
+    return true;
+  }
   private pan(dx: number, dy: number) { this.fitted = false; this.set({ ...this.view, x: this.view.x + dx, y: this.view.y + dy }); }
   private up = (e: PointerEvent) => {
     const had = this.fingers.delete(e.pointerId);
-    if (this.mode === 'draw' && e.pointerId === this.drawer) { session().tell({ t: e.type === 'pointercancel' ? 'cancel' : 'end' }); this.mode = 'idle'; }
+    if (this.mode === 'draw' && e.pointerId === this.drawer) {
+      clearInterval(this.tick);
+      // A smoothed line is a little behind the hand; let it arrive.
+      if (this.last && !this.tidied && !this.holds && this.steady.behind(this.raw.x, this.raw.y) > 0.5) { const a = this.last, b = this.raw; this.tell([1, 2, 3, 4].map((i) => ({ ...a, x: a.x + ((b.x - a.x) * i) / 4, y: a.y + ((b.y - a.y) * i) / 4 }))); }
+      session().tell({ t: e.type === 'pointercancel' ? 'cancel' : 'end' }); this.mode = 'idle';
+    }
     if (this.fingers.size) return;
     if (had && this.mode === 'move' && this.far < 14 && e.timeStamp - this.from.t < 420 && e.type === 'pointerup') {
       if (this.most === 2) session().tell({ t: 'undo' });

@@ -4,11 +4,11 @@ import { PAPERS } from '../engine/paper';
 import type { StudioState } from '../engine/studio';
 import { session } from '../lib/session';
 import { canShare, download, fileName, share, toBlob } from '../lib/share';
-import { loadPhoto, picture, setPhoto, setTools, tunePhoto, useStore } from '../lib/store';
+import { loadPhoto, picture, setPhoto, tunePhoto, useStore } from '../lib/store';
 import { Button, Slider, pct } from '../ui';
 
-export function PagePanel({ state, side, fit, done }: { state: StudioState; side?: boolean; fit: () => void; done: () => void }) {
-  const { photo, tools, name } = useStore(), toast = useToast(), pick = useRef<HTMLInputElement>(null), [busy, setBusy] = useState(false);
+export function PagePanel({ state, side, fit, watch, done }: { state: StudioState; side?: boolean; fit: () => void; watch: () => void; done: () => void }) {
+  const { photo, name } = useStore(), toast = useToast(), pick = useRef<HTMLInputElement>(null), [busy, setBusy] = useState(false);
   const run = async (f: () => Promise<unknown>) => { setBusy(true); try { await f(); } catch (e) { toast.show(e instanceof Error ? e.message : 'That did not work. Try again.', { variant: 'error' }); } finally { setBusy(false); } };
   const out = (how: 'save' | 'share') => run(async () => {
     const png = await toBlob(await picture()), file = fileName(name, 'png');
@@ -28,8 +28,8 @@ export function PagePanel({ state, side, fit, done }: { state: StudioState; side
         </div>
         <Slider wide label="Light on thick paint" value={state.relief} max={2} step={0.05} show={pct(state.relief)} onChange={(v) => session().tell({ t: 'relief', v })} />
         <div className="grid grid-cols-2 gap-1.5">
-          <Button icon="mirror" on={tools.mirror} onClick={() => setTools({ mirror: !tools.mirror })}>Mirror</Button>
           <Button icon="fit" onClick={() => { fit(); done(); }}>Fit page</Button>
+          <Button icon="play" onClick={watch}>Time-lapse</Button>
         </div>
       </div>
       <div className="grid grid-cols-1 content-start gap-2">
