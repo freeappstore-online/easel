@@ -86,8 +86,16 @@ export function used(color: string) {
 }
 
 // The painting on the easel --------------------------------------------------
-let db: LocalStore | null = null, savedAt = 0, rev = 0, timer: ReturnType<typeof setTimeout> | undefined, busy: Promise<void> | null = null, started = false;
+let db: LocalStore | null = null, savedAt = 0, rev = 0, unsavedSince = 0, timer: ReturnType<typeof setTimeout> | undefined, busy: Promise<void> | null = null, started = false;
 const fresh = () => (typeof crypto.randomUUID === 'function' ? crypto.randomUUID() : `${Date.now()}-${Math.floor(Math.random() * 1e9)}`);
+
+/** How long to wait before saving: a short rest after a stroke, but never long while strokes keep coming. */
+const saveWait = (since: number, now: number) => Math.max(0, Math.min(1200, 15000 - (now - since)));
+function saveSoon() {
+  unsavedSince ||= Date.now();
+  clearTimeout(timer);
+  timer = setTimeout(() => { void save(); }, saveWait(unsavedSince, Date.now()));
+}
 
 /** A page that suits this screen, or one of the set shapes. */
 export type Shape = 'screen' | 'landscape' | 'portrait' | 'square';
@@ -110,7 +118,7 @@ export async function start() {
     filmChange(s.state?.change ?? 0);
     const dirty = (s.state?.change ?? 0) > savedAt;
     if (dirty !== state.dirty) put({ dirty });
-    if (dirty) { clearTimeout(timer); timer = setTimeout(() => { void save(); }, 2500); }
+    if (dirty) saveSoon();
   });
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') void save().then(() => (db && inGallery() ? filmKeep(db, true) : undefined)); });
   window.addEventListener('pagehide', () => { void save(); });
@@ -134,14 +142,14 @@ export async function start() {
 const inGallery = () => state.cards.some((c) => c.id === state.id);
 function begin(id: string, name: string, at: number, change = 0) {
   clearTimeout(timer);
-  savedAt = change; rev = at;
+  savedAt = change; rev = at; unsavedSince = 0;
   setPhoto(null);
   // A page left blank was never kept, so it leaves no gap behind.
   const desk = state.desk.filter((d) => d === id || state.cards.some((c) => c.id === d));
   const dirty = change < (session().state?.change ?? 0) && at > 0;
   put({ id, name, dirty });
   filmOpen(db, id, session().state?.change ?? 0);
-  if (dirty) timer = setTimeout(() => { void save(); }, 2500);
+  if (dirty) saveSoon();
   seat(desk.includes(id) ? desk : [...desk, id]);
 }
 /** Keeps the row of drawings, dropping the one untouched for longest when it is full. */
@@ -211,6 +219,7 @@ export function save(): Promise<void> {
   if (busy) return busy.then(save);
   const s = session();
   if (!db || s.broken || !s.state || s.state.change <= savedAt) return Promise.resolve();
+  unsavedSince = 0;
   busy = write().finally(() => { busy = null; });
   return busy;
 }
