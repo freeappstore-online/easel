@@ -20,7 +20,6 @@ function RecentTool({ id, on, choose }: { id: string; on: boolean; choose: () =>
 
 export function RecentTools({ picking, choose }: { picking: boolean; choose: (id: string) => void }) {
   const { tools } = useStore();
-  if (!tools.recentTools.length) return null;
   const selected = picking ? 'pick' : active(tools);
   return (
     <div role="group" aria-label="Recent tools" className="shrink-0">

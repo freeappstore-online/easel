@@ -91,7 +91,9 @@ export function Paint() {
   const small = <>
     <IconButton icon="eraser" label={tools.tool === 'eraser' ? 'Back to the brush' : 'Eraser'} on={tools.tool === 'eraser'} onClick={() => setTools({ tool: tools.tool === 'eraser' ? '' : 'eraser' })} />
     <span className="contents max-[379px]:hidden"><IconButton icon="drop" label="Pick a colour from the painting" on={picking} onClick={() => setPicking(!picking)} /></span>
-    <IconButton icon="tools" label={helper ? `Tools: ${helper}` : 'Tools'} aria-expanded={panel === 'tools'} on={panel === 'tools' || !!helper} onClick={() => open('tools')} />
+    <IconButton icon={wide ? 'tools' : undefined} label={wide ? (helper ? `Tools: ${helper}` : 'Tools') : 'Recent tools'} aria-expanded={panel === 'tools'} on={panel === 'tools' || !!helper} onClick={() => open('tools')}>
+      {!wide && <span className="grid justify-items-center gap-0.5 text-[0.625rem] font-semibold leading-none"><Icon name="tools" size={17} />Recent</span>}
+    </IconButton>
   </>;
   const content = engine && panel && (
     panel === 'brush' ? <BrushPanel side={onSide} done={() => setPanel(null)} /> : panel === 'color' ? <ColorPanel side={onSide} />

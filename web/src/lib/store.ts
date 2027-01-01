@@ -38,12 +38,15 @@ export interface Shared {
 const NS = 'easel';
 const RECENT_TOOLS = 8;
 const toolIds = new Set(['pick', ...BRUSHES.map((b) => b.id), ...TOOLS.map((b) => b.id)]);
-const first: Tools = { brush: 'vg-flow', color: '#2a5db0', recent: [], recentTools: [], tool: '', symmetry: 'off', shapes: false, steady: 0, set: {}, last: {} };
+const first: Tools = { brush: 'vg-flow', color: '#2a5db0', recent: [], recentTools: ['vg-flow'], tool: '', symmetry: 'off', shapes: false, steady: 0, set: {}, last: {} };
 const isTools = (v: unknown): v is Tools => { const t = v as Tools; return typeof t === 'object' && t !== null && BRUSHES.some((b) => b.id === t.brush) && isHex(t.color) && Array.isArray(t.recent) && typeof t.set === 'object' && typeof t.last === 'object'; };
 /** What was left from last time, whichever version of the app left it. */
 export function restore(v: Omit<Tools, 'recentTools'> & { recentTools?: unknown }): Tools {
   const { brush, color, recent, set, last } = v, steady = Number(v.steady);
-  const recentTools = Array.isArray(v.recentTools) ? [...new Set(v.recentTools.filter((id): id is string => typeof id === 'string' && toolIds.has(id)))].slice(0, RECENT_TOOLS) : [];
+  const recorded = Array.isArray(v.recentTools) ? v.recentTools.filter((id): id is string => typeof id === 'string' && toolIds.has(id)) : [];
+  // Older preferences only remember the current brush and one brush per style.
+  const remembered = recorded.length ? recorded : [brush, ...Object.values(last ?? {}).reverse()].filter((id) => toolIds.has(id));
+  const recentTools = [...new Set(remembered)].slice(0, RECENT_TOOLS);
   return { ...first, brush, color, recent, recentTools, set, last, symmetry: SYMMETRIES.some((s) => s.id === v.symmetry) ? v.symmetry : 'off', shapes: v.shapes === true, steady: steady > 0 && steady <= 1 ? steady : 0 };
 }
 const isIds = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === 'string');
@@ -78,7 +81,7 @@ export function pickBrush(id: string) {
   const b = brushOf(id), was = brushOf(state.tools.brush).medium;
   // Gold leaf in blue looks like a mistake, so a metal starts out as itself.
   const metal = MEDIA.find((m) => m.id === b.medium)!.color, hsv = toHsv(state.tools.color);
-  setTools({ brush: id, tool: '', last: { ...state.tools.last, [b.medium]: id }, ...(metal && was !== b.medium && !(hsv.h > 25 && hsv.h < 60 && hsv.s > 0.35) ? { color: metal } : {}) });
+  setTools({ brush: id, tool: '', recentTools: rememberTool(id), last: { ...state.tools.last, [b.medium]: id }, ...(metal && was !== b.medium && !(hsv.h > 25 && hsv.h < 60 && hsv.s > 0.35) ? { color: metal } : {}) });
   // A blank page changes to the surface the new style is usually made on.
   const s = session().state;
   if (was !== b.medium && s && !s.canUndo && !s.canRedo && s.change === 0) session().tell({ t: 'paper', id: paperFor(b.medium) });
@@ -94,10 +97,14 @@ export function used(color: string) {
   const r = state.tools.recent;
   if (r[0] !== color) setTools({ recent: [color, ...r.filter((c) => c !== color)].slice(0, 6) });
 }
+function rememberTool(id: string) {
+  const recentTools = state.tools.recentTools;
+  return id === recentTools[0] ? recentTools : [id, ...recentTools.filter((tool) => tool !== id)].slice(0, RECENT_TOOLS);
+}
 /** Remembers the tool used for a completed stroke or colour pick. */
 export function usedTool(id: string) {
-  const recentTools = state.tools.recentTools;
-  if (id !== recentTools[0]) setTools({ recentTools: [id, ...recentTools.filter((tool) => tool !== id)].slice(0, RECENT_TOOLS) });
+  const recentTools = rememberTool(id);
+  if (recentTools !== state.tools.recentTools) setTools({ recentTools });
 }
 
 // The painting on the easel --------------------------------------------------
