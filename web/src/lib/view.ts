@@ -3,6 +3,13 @@ export interface View { k: number; x: number; y: number }
 export interface Box { w: number; h: number }
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 
+export type LayoutKind = 'wide' | 'dock' | 'side';
+export const desktopPointer = () => matchMedia('(pointer: fine) and (hover: hover)');
+export function layoutKind(width: number, height: number, desktop: boolean): LayoutKind {
+  if ((width >= 1024 && height >= 600) || (desktop && width >= 960 && height >= 480)) return 'wide';
+  return width > height && height < 600 ? 'side' : 'dock';
+}
+
 export function fit(page: Box, stage: Box, pad = 10): View {
   const k = Math.min((stage.w - pad * 2) / page.w, (stage.h - pad * 2) / page.h);
   const s = Math.max(0.02, k);

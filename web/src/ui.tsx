@@ -1,5 +1,6 @@
 /** The few controls every screen shares. */
 import { type ButtonHTMLAttributes, type ReactNode, useSyncExternalStore } from 'react';
+import { desktopPointer, layoutKind, type LayoutKind } from './lib/view';
 
 const PATHS = {
   brush: 'M20.5 3.5c-1.2-1-8.3 5-10.8 8.7l2.1 2.1c3.7-2.5 9.7-9.6 8.7-10.8ZM9 13.2c-2.7-.4-4 1.3-4.2 3.3-.1 1.3-.8 2.2-1.8 2.7 3.7 1.7 8.4.7 8.2-3.7',
@@ -55,9 +56,15 @@ export function Slider({ label, value, min = 0, max = 1, step = 0.01, show, onCh
 export const pct = (v: number) => `${Math.round(v * 100)}%`;
 
 /** wide: panels at both sides. dock: tools along the bottom. side: tools at the right, for a phone on its side. */
-export type Layout = { kind: 'wide' | 'dock' | 'side'; tall: boolean };
-const read = () => (innerWidth >= 1024 && innerHeight >= 600 ? 'wide' : innerWidth > innerHeight && innerHeight < 600 ? 'side' : 'dock') + (innerHeight >= 760 ? '+' : '-');
+export type Layout = { kind: LayoutKind; tall: boolean };
+const read = () => layoutKind(innerWidth, innerHeight, desktopPointer().matches) + (innerHeight >= 760 ? '+' : '-');
+function watchLayout(refresh: () => void) {
+  const pointer = desktopPointer();
+  pointer.addEventListener('change', refresh);
+  addEventListener('resize', refresh);
+  return () => { pointer.removeEventListener('change', refresh); removeEventListener('resize', refresh); };
+}
 export function useLayout(): Layout {
-  const now = useSyncExternalStore((f) => { addEventListener('resize', f); return () => removeEventListener('resize', f); }, read);
+  const now = useSyncExternalStore(watchLayout, read);
   return { kind: now.slice(0, -1) as Layout['kind'], tall: now.endsWith('+') };
 }

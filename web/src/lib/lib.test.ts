@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { MEDIA } from '../engine/brushes';
 import { PALETTES, SAMPLE, fromHsv, isHex, nameOf, toHex, toHsv, toRgb } from './palettes';
 import { fileName } from './share';
-import { Hand, fit, keep, penPressure, tiltOf, zoomAt } from './view';
+import { Hand, fit, keep, layoutKind, penPressure, tiltOf, zoomAt } from './view';
 
 it('gives every style twelve good colours and a sample', () => {
   for (const m of MEDIA) { expect(PALETTES[m.id]).toHaveLength(12); expect(new Set(PALETTES[m.id]).size).toBe(12); for (const c of [...PALETTES[m.id], ...SAMPLE[m.id]]) expect(isHex(c)).toBe(true); }
@@ -25,6 +25,14 @@ it('reads a pen that leans, however the browser reports it', () => {
   expect(tiltOf({ pointerType: 'pen', pressure: 0.5, tiltX: 0, tiltY: 0 }).tilt).toBeCloseTo(0);
   expect(tiltOf({ pointerType: 'pen', pressure: 0.5, tiltX: 60, tiltY: 0 }).tilt).toBeCloseTo(60 / 90);
   expect(tiltOf({ pointerType: 'pen', pressure: 0.5, altitudeAngle: Math.PI / 6, azimuthAngle: 1 })).toEqual({ tilt: expect.closeTo(2 / 3), lean: 1 });
+});
+it('keeps the brush sidebar in shorter desktop windows and uses compact controls on phones', () => {
+  expect(layoutKind(1024, 528, true)).toBe('wide');
+  expect(layoutKind(960, 480, true)).toBe('wide');
+  expect(layoutKind(1024, 528, false)).toBe('side');
+  expect(layoutKind(844, 390, false)).toBe('side');
+  expect(layoutKind(390, 844, false)).toBe('dock');
+  expect(layoutKind(1024, 600, false)).toBe('wide');
 });
 it('presses harder when a finger moves slowly', () => {
   const run = (px: number) => { const h = new Hand(); let p = h.start(0, 0, 0); for (let i = 1; i < 40; i++) p = h.next(i * px, 0, i * 8); return p; };
