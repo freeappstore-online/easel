@@ -4,7 +4,7 @@ import type { StrokeStart } from '../engine/engine.worker';
 import { toRgb } from './palettes';
 import { session } from './session';
 import { type Pt, even, lengthOf, recognise } from './shapes';
-import { active, handling, store, used } from './store';
+import { active, handling, store, used, usedTool } from './store';
 import { Hand, Steady, type View, fit, keep, penPressure, tiltOf, zoomAt } from './view';
 
 export interface Hooks {
@@ -175,7 +175,10 @@ export class Stage {
       clearInterval(this.tick);
       // A smoothed line is a little behind the hand; let it arrive.
       if (this.last && !this.tidied && !this.holds && this.steady.behind(this.raw.x, this.raw.y) > 0.5) { const a = this.last, b = this.raw; this.tell([1, 2, 3, 4].map((i) => ({ ...a, x: a.x + ((b.x - a.x) * i) / 4, y: a.y + ((b.y - a.y) * i) / 4 }))); }
-      session().tell({ t: e.type === 'pointercancel' ? 'cancel' : 'end' }); this.mode = 'idle';
+      const cancelled = e.type === 'pointercancel';
+      session().tell({ t: cancelled ? 'cancel' : 'end' });
+      if (!cancelled && this.begun) usedTool(this.begun.brush);
+      this.mode = 'idle';
     }
     if (this.fingers.size) return;
     if (had && this.mode === 'move' && this.far < 14 && e.timeStamp - this.from.t < 420 && e.type === 'pointerup') {

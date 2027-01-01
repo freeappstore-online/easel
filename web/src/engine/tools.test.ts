@@ -68,6 +68,11 @@ describe('perfect shapes', () => {
 });
 describe('the hand and what is remembered', () => {
   it('a steady hand is smoother and arrives', () => { const s = new Steady(0.8); s.start(0, 0, 0); let most = 0; for (let i = 1; i <= 60; i++) most = Math.max(most, Math.abs(s.next(i * 4, i % 2 ? 8 : -8, i * 16).y)); expect(most).toBeLessThan(3); for (let i = 0; i < 60; i++) s.next(240, 0, 1000 + i * 33); expect(s.behind(240, 0)).toBeLessThan(0.5); });
-  it('reads tools left by an older version', () => { const t = restore({ brush: 'oil-flat', color: '#112233', recent: ['#112233'], erasing: true, mirror: true, set: {}, last: {} } as unknown as Tools); expect(t).toEqual({ brush: 'oil-flat', color: '#112233', recent: ['#112233'], set: {}, last: {}, tool: '', symmetry: 'off', shapes: false, steady: 0 }); });
+  it('reads tools left by an older version', () => { const t = restore({ brush: 'oil-flat', color: '#112233', recent: ['#112233'], erasing: true, mirror: true, set: {}, last: {} } as unknown as Tools); expect(t).toEqual({ brush: 'oil-flat', color: '#112233', recent: ['#112233'], recentTools: [], set: {}, last: {}, tool: '', symmetry: 'off', shapes: false, steady: 0 }); });
+  it('restores up to eight distinct and available recent tools in order', () => {
+    const recentTools = ['unknown', 'pick', 'oil-flat', 'tl-fill', 'oil-flat', 42, 'eraser', 'vg-flow', 'oil-round', 'wc-round', 'pc-hb', 'pc-4b'];
+    const t = restore({ brush: 'oil-flat', color: '#112233', recent: [], set: {}, last: {}, tool: '', symmetry: 'off', shapes: false, steady: 0, recentTools });
+    expect(t.recentTools).toEqual(['pick', 'oil-flat', 'tl-fill', 'eraser', 'vg-flow', 'oil-round', 'wc-round', 'pc-hb']);
+  });
   it('long films keep both ends', () => { const l = Array.from({ length: 241 }, (_, i) => i), t = thin(l, 240); expect(t.length).toBeLessThan(170); expect(t[0]).toBe(0); expect(t.at(-1)).toBe(240); expect(thin(l.slice(0, 240), 240).length).toBe(240); });
 });

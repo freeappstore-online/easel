@@ -1,11 +1,13 @@
 import type { ReactNode } from 'react';
+import { TOOLS } from '../engine/brushes';
 import { SYMMETRIES, type Symmetry } from '../engine/tools';
 import { setTools, useStore } from '../lib/store';
 import { Icon, type IconName, Slider, pct } from '../ui';
 
-const TILES: { id: string; name: string; icon: IconName }[] = [
-  { id: 'tl-fill', name: 'Fill', icon: 'fill' }, { id: 'tl-push', name: 'Push', icon: 'push' }, { id: 'tl-twirl', name: 'Twirl', icon: 'twirl' }, { id: 'tl-swell', name: 'Swell', icon: 'swell' }, { id: 'tl-pinch', name: 'Pinch', icon: 'pinch' }, { id: 'pick', name: 'Pick colour', icon: 'drop' },
-];
+export const TOOL_ICONS: Partial<Record<string, IconName>> = {
+  eraser: 'eraser', 'tl-fill': 'fill', 'tl-push': 'push', 'tl-twirl': 'twirl', 'tl-swell': 'swell', 'tl-pinch': 'pinch', pick: 'drop',
+};
+const TILES = [...TOOLS.filter(({ id }) => id !== 'eraser'), { id: 'pick', name: 'Pick colour' }];
 const look = (on: boolean) => `cursor-pointer rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-accent ${on ? 'bg-accent text-paper' : 'bg-paper-deep text-ink hover:bg-accent-soft'}`;
 /** The folds each choice draws across. */
 const FOLDS: Record<Symmetry, ReactNode> = {
@@ -20,8 +22,8 @@ export function ToolPanel({ side, pick, done }: { side?: boolean; pick: () => vo
   return (
     <div className={side ? 'grid grid-cols-2 gap-3' : 'grid grid-cols-1 gap-2.5'}>
       <div role="group" aria-label="Tools" className="grid grid-cols-3 content-start gap-1.5">
-        {TILES.map(({ id, name, icon }) => (
-          <button key={id} type="button" aria-pressed={id === tools.tool} onClick={() => { if (id === 'pick') pick(); else { setTools({ tool: id === tools.tool ? '' : id }); done(); } }} className={`grid min-h-14 content-center justify-items-center gap-0.5 text-xs font-semibold ${look(id === tools.tool)}`}><Icon name={icon} />{name}</button>
+        {TILES.map(({ id, name }) => (
+          <button key={id} type="button" aria-pressed={id === tools.tool} onClick={() => { if (id === 'pick') pick(); else { setTools({ tool: id === tools.tool ? '' : id }); done(); } }} className={`grid min-h-14 content-center justify-items-center gap-0.5 text-xs font-semibold ${look(id === tools.tool)}`}><Icon name={TOOL_ICONS[id] ?? 'tools'} />{name}</button>
         ))}
       </div>
       <div className="grid grid-cols-1 content-start gap-2">

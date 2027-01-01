@@ -1,7 +1,7 @@
 /** Paintings kept on this device, the one on the easel, and the tools in your hand. */
 import { deleteRecord, getPreference, getRecord, type LocalStore, openStore, setPreference, withTransaction } from '@freeappstore/sdk/persist';
 import { useSyncExternalStore } from 'react';
-import { BRUSHES, MEDIA, type MediumId, brushOf } from '../engine/brushes';
+import { BRUSHES, MEDIA, TOOLS, type MediumId, brushOf } from '../engine/brushes';
 import type { PaperId } from '../engine/paper';
 import { SYMMETRIES, type Symmetry } from '../engine/tools';
 import { filmChange, filmCopy, filmDrop, filmKeep, filmOpen, filmRename } from './film';
@@ -11,6 +11,7 @@ import { session } from './session';
 export interface Card { id: string; name: string; at: number; w: number; h: number; rev: number; thumb: string }
 export interface Tools {
   brush: string; color: string; recent: string[];
+  recentTools: string[];
   /** Held in place of the brush: the eraser, the fill or something that moves paint. Empty for the brush. */
   tool: string;
   symmetry: Symmetry;
@@ -35,12 +36,15 @@ export interface Shared {
 }
 
 const NS = 'easel';
-const first: Tools = { brush: 'vg-flow', color: '#2a5db0', recent: [], tool: '', symmetry: 'off', shapes: false, steady: 0, set: {}, last: {} };
+const RECENT_TOOLS = 8;
+const toolIds = new Set(['pick', ...BRUSHES.map((b) => b.id), ...TOOLS.map((b) => b.id)]);
+const first: Tools = { brush: 'vg-flow', color: '#2a5db0', recent: [], recentTools: [], tool: '', symmetry: 'off', shapes: false, steady: 0, set: {}, last: {} };
 const isTools = (v: unknown): v is Tools => { const t = v as Tools; return typeof t === 'object' && t !== null && BRUSHES.some((b) => b.id === t.brush) && isHex(t.color) && Array.isArray(t.recent) && typeof t.set === 'object' && typeof t.last === 'object'; };
 /** What was left from last time, whichever version of the app left it. */
-export function restore(v: Tools): Tools {
+export function restore(v: Omit<Tools, 'recentTools'> & { recentTools?: unknown }): Tools {
   const { brush, color, recent, set, last } = v, steady = Number(v.steady);
-  return { ...first, brush, color, recent, set, last, symmetry: SYMMETRIES.some((s) => s.id === v.symmetry) ? v.symmetry : 'off', shapes: v.shapes === true, steady: steady > 0 && steady <= 1 ? steady : 0 };
+  const recentTools = Array.isArray(v.recentTools) ? [...new Set(v.recentTools.filter((id): id is string => typeof id === 'string' && toolIds.has(id)))].slice(0, RECENT_TOOLS) : [];
+  return { ...first, brush, color, recent, recentTools, set, last, symmetry: SYMMETRIES.some((s) => s.id === v.symmetry) ? v.symmetry : 'off', shapes: v.shapes === true, steady: steady > 0 && steady <= 1 ? steady : 0 };
 }
 const isIds = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === 'string');
 const DESK = 12;
@@ -59,10 +63,16 @@ export function handling(t: Tools, id = active(t)) {
   return { size: Math.min(b.max, Math.max(b.min, s?.size ?? b.size)), flow: Math.min(1, Math.max(0, s?.flow ?? b.flow)) };
 }
 let keepTools: ReturnType<typeof setTimeout> | undefined;
+function keepToolPreferences() {
+  if (keepTools === undefined) return;
+  clearTimeout(keepTools);
+  keepTools = undefined;
+  setPreference(NS, 'tools', state.tools);
+}
 export function setTools(p: Partial<Tools>) {
   put({ tools: { ...state.tools, ...p } });
   clearTimeout(keepTools);
-  keepTools = setTimeout(() => { setPreference(NS, 'tools', state.tools); }, 400);
+  keepTools = setTimeout(keepToolPreferences, 400);
 }
 export function pickBrush(id: string) {
   const b = brushOf(id), was = brushOf(state.tools.brush).medium;
@@ -83,6 +93,11 @@ export const pickColor = (color: string) => setTools({ color, tool: state.tools.
 export function used(color: string) {
   const r = state.tools.recent;
   if (r[0] !== color) setTools({ recent: [color, ...r.filter((c) => c !== color)].slice(0, 6) });
+}
+/** Remembers the tool used for a completed stroke or colour pick. */
+export function usedTool(id: string) {
+  const recentTools = state.tools.recentTools;
+  if (id !== recentTools[0]) setTools({ recentTools: [id, ...recentTools.filter((tool) => tool !== id)].slice(0, RECENT_TOOLS) });
 }
 
 // The painting on the easel --------------------------------------------------
@@ -121,7 +136,7 @@ export async function start() {
     if (dirty) saveSoon();
   });
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') void save().then(() => (db && inGallery() ? filmKeep(db, true) : undefined)); });
-  window.addEventListener('pagehide', () => { void save(); });
+  window.addEventListener('pagehide', () => { keepToolPreferences(); void save(); });
   const o = await openStore({ namespace: NS, version: 1 });
   if (o.ok) {
     db = o.value;

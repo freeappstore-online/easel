@@ -6,14 +6,15 @@ import { nameOf, toHex } from '../lib/palettes';
 import { useSample } from '../lib/samples';
 import { session } from '../lib/session';
 import { Stage } from '../lib/stage';
-import { active, adjust, handling, pickColor, setTools, start, useStore } from '../lib/store';
+import { active, adjust, handling, pickBrush, pickColor, setTools, start, useStore, usedTool } from '../lib/store';
 import { BrushPanel } from '../panels/BrushPanel';
 import { ColorPanel } from '../panels/ColorPanel';
 import { DrawingRow } from '../panels/Drawings';
 import { FilmDialog } from '../panels/Film';
 import { LayerPanel } from '../panels/LayerPanel';
 import { PagePanel } from '../panels/PagePanel';
-import { ToolPanel } from '../panels/ToolPanel';
+import { RecentTools } from '../panels/RecentTools';
+import { TOOL_ICONS, ToolPanel } from '../panels/ToolPanel';
 import { Button, Icon, IconButton, Slider, pct, useLayout } from '../ui';
 
 type Panel = 'brush' | 'color' | 'tools' | 'layers' | 'page';
@@ -34,7 +35,7 @@ export function Paint() {
     const st = new Stage(el.current, {
       page: page.current, ring: ring.current,
       picking: () => live.current.picking,
-      picked: (x, y) => { void session().ask<'color'>({ t: 'color', x, y }).then((c) => pickColor(toHex(c)), () => undefined); setPicking(false); },
+      picked: (x, y) => { void session().ask<'color'>({ t: 'color', x, y }).then((c) => { pickColor(toHex(c)); usedTool('pick'); }, () => undefined); setPicking(false); },
       blocked: () => live.current.toast.show('This layer is hidden. Show it to paint on it.', { variant: 'info' }),
       started: () => setPanel(null),
     });
@@ -77,6 +78,14 @@ export function Paint() {
     <Slider wide={wide || onSide} label={brush.flowName} value={hand.flow} show={pct(hand.flow)} onChange={(flow) => adjust({ flow })} />
   </>;
   const open = (p: Panel) => setPanel((o) => (o === p ? null : p));
+  const chooseRecent = (id: string) => {
+    setPanel(null);
+    setPicking(id === 'pick');
+    if (id === 'pick') return;
+    if (TOOL_ICONS[id]) setTools({ tool: id });
+    else pickBrush(id);
+  };
+  const recentTools = <RecentTools picking={picking} choose={chooseRecent} />;
   const swatch = <span className="size-7 rounded-full border-2 border-paper shadow-sm ring-1 ring-line-strong" style={{ background: tools.color }} />;
   const helper = tools.tool.startsWith('tl-') ? brush.name : '';
   const small = <>
@@ -86,10 +95,13 @@ export function Paint() {
   </>;
   const content = engine && panel && (
     panel === 'brush' ? <BrushPanel side={onSide} done={() => setPanel(null)} /> : panel === 'color' ? <ColorPanel side={onSide} />
-      : panel === 'tools' ? <ToolPanel side={onSide} pick={() => { setPanel(null); setPicking(true); }} done={() => setPanel(null)} />
+      : panel === 'tools' ? <div className="grid gap-2.5">
+          {!wide && recentTools}
+          <ToolPanel side={onSide} pick={() => { setPanel(null); setPicking(true); }} done={() => setPanel(null)} />
+        </div>
       : panel === 'layers' ? <LayerPanel side={onSide} state={engine} /> : <PagePanel side={onSide} state={engine} fit={() => stage.current?.fit()} watch={() => { setPanel(null); setFilm(true); }} done={() => setPanel(null)} />);
   const popover = content && (
-    <div ref={pop} tabIndex={-1} role="dialog" aria-label={TITLES[panel!]} className={`absolute z-20 select-none rounded-2xl border border-line bg-popover p-2.5 shadow-lg outline-none ${wide ? 'bottom-2 left-2 w-72' : onSide ? 'right-1 top-1 w-[min(27rem,calc(100%-0.5rem))]' : 'inset-x-1.5 bottom-1.5 mx-auto max-w-md'}`}>{content}</div>
+    <div ref={pop} tabIndex={-1} role="dialog" aria-label={TITLES[panel!]} className={`absolute z-20 select-none rounded-2xl border border-line bg-popover p-2.5 shadow-lg outline-none ${wide ? 'bottom-2 left-2 w-72' : onSide ? 'right-1 top-1 w-[min(27rem,calc(100%-0.5rem))]' : 'inset-x-1.5 bottom-1.5 mx-auto max-w-md'} ${panel === 'tools' && !wide ? 'max-h-[calc(100%-1rem)] overflow-y-auto overscroll-contain' : ''}`}>{content}</div>
   );
 
   return (
@@ -97,9 +109,10 @@ export function Paint() {
       <h1 className="sr-only" tabIndex={-1} data-fas-page-heading="">Paint</h1>
       <div className={`absolute inset-0 flex ${layout.kind === 'dock' ? 'flex-col' : ''}`}>
         {wide && (
-          <aside aria-label="Brushes" className="flex w-60 shrink-0 flex-col gap-2 overflow-y-auto border-r border-line bg-panel p-2.5">
-            <BrushPanel />
-            <div className="mt-auto grid grid-cols-1 gap-1 border-t border-line pt-2">{sliders}
+          <aside aria-label="Brushes" className="flex w-60 shrink-0 flex-col gap-2 border-r border-line bg-panel p-2.5">
+            {recentTools}
+            <div className="min-h-0 flex-1 overflow-y-auto"><BrushPanel /></div>
+            <div className="grid shrink-0 grid-cols-1 gap-1 border-t border-line pt-2">{sliders}
               <div className="flex justify-between">{small}<IconButton icon="more" label={TITLES.page} on={panel === 'page'} onClick={() => open('page')} /></div>
             </div>
           </aside>
